@@ -1,0 +1,33 @@
+name: telugu_tailor_ai
+description: Agentic AI-Powered Telugu Tailor Shop Management System (Material 3)
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  # Voice Input & Output (Telugu te_IN + English)
+  speech_to_text: ^7.0.0
+  flutter_tts: ^4.2.0
+  # Agentic AI Layer (Gemini 2.5 Flash)
+  google_generative_ai: ^0.4.6
+  # Firebase Database (Offline Sync) & Sample Photo Storage
+  firebase_core: ^3.8.1
+  cloud_firestore: ^5.5.1
+  firebase_storage: ^12.3.7
+  # Camera & WhatsApp Notifications
+  image_picker: ^1.1.2
+  url_launcher: ^6.3.1
+  intl: ^0.19.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

@@ -1,0 +1,6 @@
+{
+  "name": "Telugu Tailor AI - టైలర్ అసిస్టెంట్",
+  "description": "Agentic AI-powered bilingual Telugu & English Tailor Shop Management System with field-level voice input, smart priority dashboard, multi-family profiles, and WhatsApp delivery alerts.",
+  "requestFramePermissions": ["microphone", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

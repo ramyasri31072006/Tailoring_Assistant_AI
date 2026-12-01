@@ -1,0 +1,182 @@
+import 'package:flutter/material.dart';
+import '../services/voice_service.dart';
+
+class VoiceTextField extends StatefulWidget {
+  final TextEditingController controller;
+  final String teluguLabel;
+  final String englishLabel;
+  final String? hintText;
+  final VoiceService voiceService;
+  final TextInputType keyboardType;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onVoiceCompleted;
+  final int maxLines;
+
+  const VoiceTextField({
+    super.key,
+    required this.controller,
+    required this.teluguLabel,
+    required this.englishLabel,
+    required this.voiceService,
+    this.hintText,
+    this.keyboardType = TextInputType.text,
+    this.onChanged,
+    this.onVoiceCompleted,
+    this.maxLines = 1,
+  });
+
+  @override
+  State<VoiceTextField> createState() => _VoiceTextFieldState();
+}
+
+class _VoiceTextFieldState extends State<VoiceTextField>
+    with SingleTickerProviderStateMixin {
+  bool _isListening = false;
+  late final AnimationController _pulseController;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 800),
+    );
+  }
+
+  @override
+  void dispose() {
+    _pulseController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _toggleMic() async {
+    if (_isListening) {
+      await widget.voiceService.stopListening();
+      _pulseController.stop();
+      setState(() => _isListening = false);
+      widget.onVoiceCompleted?.call(widget.controller.text);
+      return;
+    }
+
+    setState(() => _isListening = true);
+    _pulseController.repeat(reverse: true);
+
+    await widget.voiceService.startListening(
+      onResult: (words) {
+        if (!mounted) return;
+        widget.controller.text = words;
+        widget.controller.selection = TextSelection.fromPosition(
+          TextPosition(offset: words.length),
+        );
+        widget.onChanged?.call(words);
+      },
+      onDone: () {
+        if (!mounted) return;
+        _pulseController.stop();
+        setState(() => _isListening = false);
+        widget.onVoiceCompleted?.call(widget.controller.text);
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Row(
+            children: [
+              Text(
+                widget.teluguLabel,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF141824),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '· ${widget.englishLabel}',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.grey.shade700,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: TextFormField(
+                controller: widget.controller,
+                keyboardType: widget.keyboardType,
+                maxLines: widget.maxLines,
+                onChanged: widget.onChanged,
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+                decoration: InputDecoration(
+                  hintText: _isListening
+                      ? 'వినబడుతోంది... మాట్లాడండి (Listening...)'
+                      : widget.hintText,
+                  filled: true,
+                  fillColor:
+                      _isListening ? const Color(0xFFEEF2FF) : Colors.white,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 16,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(color: Colors.grey.shade300, width: 1.5),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(
+                      color: _isListening
+                          ? theme.colorScheme.primary
+                          : Colors.grey.shade300,
+                      width: 1.5,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            AnimatedBuilder(
+              animation: _pulseController,
+              builder: (context, child) {
+                final scale = _isListening ? 1.0 + (_pulseController.value * 0.1) : 1.0;
+                return Transform.scale(
+                  scale: scale,
+                  child: SizedBox(
+                    width: 56,
+                    height: 56,
+                    child: IconButton.filled(
+                      onPressed: _toggleMic,
+                      style: IconButton.styleFrom(
+                        backgroundColor: _isListening
+                            ? const Color(0xFFDC2626)
+                            : const Color(0xFF1E3A8A),
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      icon: Icon(_isListening ? Icons.stop_rounded : Icons.mic_rounded, size: 28),
+                      tooltip: 'మాట్లాడండి (Speak)',
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
