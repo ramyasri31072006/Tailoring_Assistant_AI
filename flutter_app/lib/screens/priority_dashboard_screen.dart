@@ -1,19 +1,19 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../models/order_model.dart';
-import '../services/firestore_service.dart';
+import '../services/supabase_service.dart';
 import '../services/gemini_agent_service.dart';
 import '../services/notification_service.dart';
 import '../services/voice_service.dart';
 
 class PriorityDashboardScreen extends StatefulWidget {
-  final FirestoreService firestoreService;
+  final SupabaseService supabaseService;
   final GeminiAgentService geminiService;
   final VoiceService voiceService;
 
   const PriorityDashboardScreen({
     super.key,
-    required this.firestoreService,
+    required this.supabaseService,
     required this.geminiService,
     required this.voiceService,
   });
@@ -31,7 +31,7 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
     setState(() => _isSpeakingBriefing = true);
     try {
       final text = await widget.geminiService
-          .generateMorningBriefing(widget.firestoreService.activeOrdersSorted);
+          .generateMorningBriefing(widget.supabaseService.activeOrdersSorted);
       await widget.voiceService.speakTelugu(text);
     } finally {
       if (mounted) setState(() => _isSpeakingBriefing = false);
@@ -39,7 +39,7 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
   }
 
   Future<void> _completeOrder(OrderModel order) async {
-    final completed = await widget.firestoreService.markOrderCompleted(order.id);
+    final completed = await widget.supabaseService.markOrderCompleted(order.id);
     if (completed == null) return;
     await widget.voiceService.speakTelugu(
       '${completed.customerName} గారి ఆర్డర్ పూర్తయింది. వాట్సాప్ మెసేజ్ పంపుతున్నాము.',
@@ -90,9 +90,9 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: widget.firestoreService,
+      animation: widget.supabaseService,
       builder: (context, _) {
-        final orders = widget.firestoreService.activeOrdersSorted.where((o) {
+        final orders = widget.supabaseService.activeOrdersSorted.where((o) {
           if (_filter == 'new_stitching') {
             return o.category == OrderCategory.newStitching;
           }

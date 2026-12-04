@@ -23,7 +23,7 @@ import { buildWhatsAppMessage, buildWhatsAppUrl } from '../services/notification
 
 interface PriorityDashboardProps {
   orders: OrderModel[];
-  onCompleteOrder: (orderId: string) => void;
+  onCompleteOrder: (orderId: string) => Promise<void>;
   briefingTriggerRef?: React.MutableRefObject<(() => void) | null>;
 }
 
@@ -45,6 +45,7 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
   const [previewPhoto, setPreviewPhoto] = useState<{ url: string; title: string } | null>(null);
   const [completedAlertOrder, setCompletedAlertOrder] = useState<OrderModel | null>(null);
   const [copiedMsg, setCopiedMsg] = useState(false);
+  const [completionError, setCompletionError] = useState<string | null>(null);
 
   const pendingOrders = orders
     .filter((o) => o.status === 'pending')
@@ -83,13 +84,20 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
   }
 
   const handleMarkFinished = async (order: OrderModel) => {
-    onCompleteOrder(order.id);
-    setCompletedAlertOrder(order);
-    setCopiedMsg(false);
-    const total = getOrderTotalPrice(order);
-    await speakTelugu(
-      `${order.customerName} గారి ఆర్డర్ పూర్తయింది. ${total} రూపాయలు ఆదాయంలో జతచేయబడింది. వాట్సాప్ మెసేజ్ సిద్ధంగా ఉంది.`
-    );
+    setCompletionError(null);
+    try {
+      await onCompleteOrder(order.id);
+      setCompletedAlertOrder(order);
+      setCopiedMsg(false);
+      const total = getOrderTotalPrice(order);
+      await speakTelugu(
+        `${order.customerName} గారి ఆర్డర్ పూర్తయింది. ${total} రూపాయలు ఆదాయంలో జతచేయబడింది. వాట్సాప్ మెసేజ్ సిద్ధంగా ఉంది.`
+      );
+    } catch (error) {
+      setCompletionError(
+        error instanceof Error ? error.message : 'Unable to complete order.'
+      );
+    }
   };
 
   const urgencyStyles = (urgency: 'red' | 'yellow' | 'green') => {
@@ -307,6 +315,11 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
                         />
                         <span className="sr-only">View sample garment photo</span>
                       </button>
+                    )}
+                    {completionError && (
+                      <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
+                        Could not save order completion: {completionError}
+                      </p>
                     )}
 
                     <div className="min-w-0 flex-1 space-y-2">

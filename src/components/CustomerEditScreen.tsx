@@ -10,7 +10,7 @@ import { VoiceTextField } from './VoiceTextField';
 interface CustomerEditScreenProps {
   customers: CustomerModel[];
   initialSearchQuery?: string;
-  onUpdateCustomer: (updated: CustomerModel) => void;
+  onUpdateCustomer: (updated: CustomerModel) => Promise<void>;
 }
 
 export const CustomerEditScreen: React.FC<CustomerEditScreenProps> = ({
@@ -31,6 +31,7 @@ export const CustomerEditScreen: React.FC<CustomerEditScreenProps> = ({
   const [editLength, setEditLength] = useState('');
   const [editSleeve, setEditSleeve] = useState('');
   const [editPrice, setEditPrice] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
 
   const filtered = customers.filter((c) => {
     const q = searchQuery.trim().toLowerCase();
@@ -47,6 +48,7 @@ export const CustomerEditScreen: React.FC<CustomerEditScreenProps> = ({
     member: FamilyMemberProfile,
     garment: GarmentItem
   ) => {
+    setEditError(null);
     setEditingTarget({ customer, member, garment });
     setEditModel(garment.garmentTypeAndModel);
     setEditChest(garment.measurements.chest);
@@ -56,7 +58,7 @@ export const CustomerEditScreen: React.FC<CustomerEditScreenProps> = ({
     setEditPrice(String(garment.price || ''));
   };
 
-  const handleSaveEdit = () => {
+  const handleSaveEdit = async () => {
     if (!editingTarget) return;
     const { customer, member, garment } = editingTarget;
     const updatedGarment: GarmentItem = {
@@ -86,8 +88,14 @@ export const CustomerEditScreen: React.FC<CustomerEditScreenProps> = ({
       ),
     };
 
-    onUpdateCustomer(updatedCustomer);
-    setEditingTarget(null);
+    try {
+      await onUpdateCustomer(updatedCustomer);
+      setEditingTarget(null);
+    } catch (error) {
+      setEditError(
+        error instanceof Error ? error.message : 'Unable to save measurements.'
+      );
+    }
   };
 
   return (
@@ -267,6 +275,12 @@ export const CustomerEditScreen: React.FC<CustomerEditScreenProps> = ({
               englishLabel="Price"
               mono
             />
+
+            {editError && (
+              <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+                Could not save changes: {editError}
+              </p>
+            )}
 
             <div className="flex gap-3 pt-2">
               <button

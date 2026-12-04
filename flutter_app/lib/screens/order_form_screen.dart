@@ -5,7 +5,7 @@ import 'package:intl/intl.dart';
 import '../models/customer_model.dart';
 import '../models/garment_item.dart';
 import '../models/order_model.dart';
-import '../services/firestore_service.dart';
+import '../services/supabase_service.dart';
 import '../services/gemini_agent_service.dart';
 import '../services/voice_service.dart';
 import '../widgets/voice_text_field.dart';
@@ -51,14 +51,14 @@ class _GarmentDraft {
 }
 
 class OrderFormScreen extends StatefulWidget {
-  final FirestoreService firestoreService;
+  final SupabaseService supabaseService;
   final GeminiAgentService geminiService;
   final VoiceService voiceService;
   final VoidCallback onOrderSaved;
 
   const OrderFormScreen({
     super.key,
-    required this.firestoreService,
+    required this.supabaseService,
     required this.geminiService,
     required this.voiceService,
     required this.onOrderSaved,
@@ -102,7 +102,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   void _onPhoneChanged(String value) {
     final digits = value.replaceAll(RegExp(r'\D'), '');
     if (digits.length >= 10) {
-      final found = widget.firestoreService.findCustomerByPhone(digits);
+      final found = widget.supabaseService.findCustomerByPhone(digits);
       setState(() {
         _matchedCustomer = found;
         if (found != null && found.familyMembers.isNotEmpty) {
@@ -187,7 +187,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       final d = _drafts[i];
       String? photoUrl = d.samplePhotoPath;
       if (photoUrl != null) {
-        photoUrl = await widget.firestoreService.uploadSamplePhoto(photoUrl, orderId);
+        photoUrl = await widget.supabaseService.uploadSamplePhoto(photoUrl, orderId);
       }
       garments.add(GarmentItem(
         id: d.id,
@@ -219,10 +219,18 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       deadlineDate: _deadlineDate,
     );
 
-    await widget.firestoreService.saveOrder(order);
-    await widget.voiceService
-        .speakTelugu('$name గారి ఆర్డర్ సేవ్ చేయబడింది.');
-    widget.onOrderSaved();
+    try {
+      await widget.supabaseService.saveOrder(order);
+      await widget.voiceService
+          .speakTelugu('$name గారి ఆర్డర్ సేవ్ చేయబడింది.');
+      widget.onOrderSaved();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not save order: $error')),
+        );
+      }
+    }
   }
 
   @override

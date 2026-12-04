@@ -27,7 +27,7 @@ import {
 
 interface OrderFormScreenProps {
   customers: CustomerModel[];
-  onSaveOrder: (order: OrderModel, relationLabel: string) => void;
+  onSaveOrder: (order: OrderModel, relationLabel: string) => Promise<void>;
 }
 
 const QUICK_ALTERATIONS = [
@@ -280,8 +280,14 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
       paidAmount: Number(paidAmount) || 0,
     };
 
-    onSaveOrder(newOrder, relationLabel);
-    await speakTelugu(`${customerName} గారి ఆర్డర్ సేవ్ చేయబడింది.`);
+    try {
+      await onSaveOrder(newOrder, relationLabel);
+      await speakTelugu(`${customerName} గారి ఆర్డర్ సేవ్ చేయబడింది.`);
+    } catch (err) {
+      setFormError(
+        err instanceof Error ? err.message : 'Unable to save the order.'
+      );
+    }
   };
 
   const totalOrderPrice = garments.reduce(

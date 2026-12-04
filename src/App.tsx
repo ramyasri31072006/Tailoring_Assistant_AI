@@ -3,12 +3,13 @@ import {
   Code2,
   IndianRupee,
   LayoutDashboard,
+  LogOut,
   Mic,
   PlusCircle,
   Square,
   Users,
 } from 'lucide-react';
-import { INITIAL_CUSTOMERS, INITIAL_ORDERS } from './data/seedData';
+import { Session, SupabaseClient } from '@supabase/supabase-js';
 import {
   CustomerModel,
   OrderModel,
@@ -19,7 +20,15 @@ import { OrderFormScreen } from './components/OrderFormScreen';
 import { CustomerEditScreen } from './components/CustomerEditScreen';
 import { IncomeDashboard } from './components/IncomeDashboard';
 import { FlutterCodeModal } from './components/FlutterCodeModal';
+import { SupabaseAuthScreen } from './components/SupabaseAuthScreen';
 import { interpretVoiceCommand } from './services/agentApi';
+import { supabaseClient } from './services/supabaseClient';
+import {
+  loadTailorData,
+  saveCustomer,
+  saveOrder,
+  saveOrderAndCustomer,
+} from './services/supabaseRepository';
 import {
   speakTelugu,
   startTeluguVoiceRecognition,
@@ -27,32 +36,96 @@ import {
 
 type TabId = 'dashboard' | 'new_order' | 'customers' | 'income';
 
-const STORAGE_ORDERS_KEY = 'telugu_tailor_orders_v1';
-const STORAGE_CUSTOMERS_KEY = 'telugu_tailor_customers_v1';
-
 export default function App() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const client = supabaseClient;
+
+  useEffect(() => {
+    if (!client) {
+      setAuthLoading(false);
+      return;
+    }
+
+    let active = true;
+    client.auth
+      .getSession()
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) throw error;
+        setSession(data.session);
+        setAuthLoading(false);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setAuthError(
+          error instanceof Error ? error.message : 'Unable to load session.'
+        );
+        setAuthLoading(false);
+      });
+
+    const {
+      data: { subscription },
+    } = client.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      setAuthError(null);
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [client]);
+
+  if (!client) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#F8F7F4] p-6">
+        <p className="max-w-lg rounded-xl border border-amber-300 bg-amber-50 p-5 text-sm text-amber-950">
+          Supabase is not configured. Set VITE_SUPABASE_URL and
+          VITE_SUPABASE_ANON_KEY in the local environment, then restart the
+          server.
+        </p>
+      </main>
+    );
+  }
+  if (authLoading) {
+    return <p className="p-8 text-center">Connecting to Supabase...</p>;
+  }
+  if (authError) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#F8F7F4] p-6">
+        <p role="alert" className="rounded-xl border border-red-300 bg-red-50 p-5 text-sm text-red-900">
+          {authError}
+        </p>
+      </main>
+    );
+  }
+  if (!session) return <SupabaseAuthScreen client={client} />;
+
+  return (
+    <TailorAssistantApp
+      key={session.user.id}
+      client={client}
+      userId={session.user.id}
+    />
+  );
+}
+
+function TailorAssistantApp({
+  client,
+  userId,
+}: {
+  client: SupabaseClient;
+  userId: string;
+}) {
   const [activeTab, setActiveTab] = useState<TabId>('dashboard');
   const [flutterModalOpen, setFlutterModalOpen] = useState(false);
-
-  const [orders, setOrders] = useState<OrderModel[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_ORDERS_KEY);
-      if (saved) return JSON.parse(saved) as OrderModel[];
-    } catch {
-      // ignore storage read error
-    }
-    return INITIAL_ORDERS;
-  });
-
-  const [customers, setCustomers] = useState<CustomerModel[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_CUSTOMERS_KEY);
-      if (saved) return JSON.parse(saved) as CustomerModel[];
-    } catch {
-      // ignore storage read error
-    }
-    return INITIAL_CUSTOMERS;
-  });
+  const [orders, setOrders] = useState<OrderModel[]>([]);
+  const [customers, setCustomers] = useState<CustomerModel[]>([]);
+  const [dataLoading, setDataLoading] = useState(true);
+  const [dataError, setDataError] = useState<string | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
 
   const [customerSearchSeed, setCustomerSearchSeed] = useState('');
   const [globalListening, setGlobalListening] = useState(false);
@@ -63,97 +136,95 @@ export default function App() {
   const briefingTriggerRef = useRef<(() => void) | null>(null);
   const incomeSpeakTriggerRef = useRef<(() => void) | null>(null);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_ORDERS_KEY, JSON.stringify(orders));
-    } catch {
-      // ignore quota error
-    }
-  }, [orders]);
+  const handleSignOut = async () => {
+    const { error } = await client.auth.signOut();
+    if (error) setGlobalVoiceStatus(error.message);
+  };
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_CUSTOMERS_KEY, JSON.stringify(customers));
-    } catch {
-      // ignore quota error
-    }
-  }, [customers]);
+    let active = true;
+    setDataLoading(true);
+    setDataError(null);
+    loadTailorData(client, userId)
+      .then((data) => {
+        if (!active) return;
+        setOrders(data.orders);
+        setCustomers(data.customers);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setDataError(
+          error instanceof Error ? error.message : 'Unable to load shop data.'
+        );
+      })
+      .finally(() => {
+        if (active) setDataLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [client, userId, reloadToken]);
 
-  const handleCompleteOrder = (orderId: string) => {
+  const handleCompleteOrder = async (orderId: string) => {
     const todayIso = new Date().toISOString().split('T')[0];
-    setOrders((prev) =>
-      prev.map((o) =>
-        o.id === orderId
-          ? {
-              ...o,
-              status: 'completed',
-              completedAt: todayIso,
-              paidAmount: getOrderTotalPrice(o),
-            }
-          : o
-      )
+    const existing = orders.find((order) => order.id === orderId);
+    if (!existing) throw new Error('The selected order no longer exists.');
+    const completed: OrderModel = {
+      ...existing,
+      status: 'completed',
+      completedAt: todayIso,
+      paidAmount: getOrderTotalPrice(existing),
+    };
+    await saveOrder(client, userId, completed);
+    setOrders((previous) =>
+      previous.map((order) => (order.id === orderId ? completed : order))
     );
   };
 
-  const handleSaveOrder = (order: OrderModel, relationLabel: string) => {
-    setOrders((prev) => [order, ...prev]);
+  const handleSaveOrder = async (order: OrderModel, relationLabel: string) => {
+    const existing = customers.find((customer) => customer.phone === order.phone);
+    const familyMembers = existing ? [...existing.familyMembers] : [];
+    const memberIndex = familyMembers.findIndex(
+      (member) => member.memberId === order.familyMemberId
+    );
+    if (memberIndex >= 0) {
+      const member = familyMembers[memberIndex];
+      familyMembers[memberIndex] = {
+        ...member,
+        name: order.customerName,
+        savedGarments: [...order.garments, ...member.savedGarments],
+      };
+    } else {
+      familyMembers.push({
+        memberId: order.familyMemberId,
+        name: order.customerName,
+        relationLabel,
+        savedGarments: order.garments,
+      });
+    }
+    const customer: CustomerModel = {
+      phone: order.phone,
+      primaryContactName: existing?.primaryContactName ?? order.customerName,
+      familyMembers,
+      updatedAt: new Date().toISOString(),
+    };
 
-    setCustomers((prev) => {
-      const existingIdx = prev.findIndex((c) => c.phone === order.phone);
-      if (existingIdx >= 0) {
-        const existing = prev[existingIdx];
-        const memberIdx = existing.familyMembers.findIndex(
-          (m) => m.memberId === order.familyMemberId
-        );
-        const updatedMembers = [...existing.familyMembers];
-        if (memberIdx >= 0) {
-          const member = updatedMembers[memberIdx];
-          updatedMembers[memberIdx] = {
-            ...member,
-            name: order.customerName,
-            savedGarments: [...order.garments, ...member.savedGarments],
-          };
-        } else {
-          updatedMembers.push({
-            memberId: order.familyMemberId,
-            name: order.customerName,
-            relationLabel,
-            savedGarments: order.garments,
-          });
-        }
-        const copy = [...prev];
-        copy[existingIdx] = {
-          ...existing,
-          familyMembers: updatedMembers,
-          updatedAt: new Date().toISOString(),
-        };
-        return copy;
-      }
-
-      return [
-        {
-          phone: order.phone,
-          primaryContactName: order.customerName,
-          updatedAt: new Date().toISOString(),
-          familyMembers: [
-            {
-              memberId: order.familyMemberId,
-              name: order.customerName,
-              relationLabel,
-              savedGarments: order.garments,
-            },
-          ],
-        },
-        ...prev,
-      ];
+    await saveOrderAndCustomer(client, userId, order, customer);
+    setOrders((previous) => [order, ...previous]);
+    setCustomers((previous) => {
+      const withoutCurrent = previous.filter((item) => item.phone !== customer.phone);
+      return [customer, ...withoutCurrent];
     });
 
     setActiveTab('dashboard');
   };
 
-  const handleUpdateCustomer = (updated: CustomerModel) => {
-    setCustomers((prev) =>
-      prev.map((c) => (c.phone === updated.phone ? updated : c))
+  const handleUpdateCustomer = async (updated: CustomerModel) => {
+    await saveCustomer(client, userId, updated);
+    setCustomers((previous) =>
+      previous.map((customer) =>
+        customer.phone === updated.phone ? updated : customer
+      )
     );
   };
 
@@ -166,7 +237,7 @@ export default function App() {
       setGlobalVoiceStatus(result.teluguConfirmation);
 
       if (result.intent === 'complete_order' && result.orderId) {
-        handleCompleteOrder(result.orderId);
+        await handleCompleteOrder(result.orderId);
         setActiveTab('dashboard');
       } else if (result.intent === 'open_new_order') {
         setActiveTab('new_order');
@@ -256,6 +327,26 @@ export default function App() {
     },
   ];
 
+  if (dataLoading) {
+    return <p className="p-8 text-center">Loading your shop data...</p>;
+  }
+  if (dataError) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#F8F7F4] p-6">
+        <div className="max-w-lg space-y-3 rounded-xl border border-red-300 bg-red-50 p-5 text-sm text-red-900">
+          <p role="alert">Could not load your shop data: {dataError}</p>
+          <button
+            type="button"
+            onClick={() => setReloadToken((token) => token + 1)}
+            className="rounded-lg bg-red-800 px-3 py-2 font-bold text-white"
+          >
+            Retry
+          </button>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#F8F7F4] text-[#141824] pb-24 md:pb-12">
       {/* Three-Zone Top Bar */}
@@ -293,6 +384,14 @@ export default function App() {
           </nav>
 
           <div className="flex items-center shrink-0">
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="mr-2 flex min-h-[40px] items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>Sign out</span>
+            </button>
             <button
               type="button"
               onClick={() => setFlutterModalOpen(true)}

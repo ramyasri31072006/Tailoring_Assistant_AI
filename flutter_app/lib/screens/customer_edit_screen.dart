@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 import '../models/customer_model.dart';
 import '../models/garment_item.dart';
-import '../services/firestore_service.dart';
+import '../services/supabase_service.dart';
 import '../services/voice_service.dart';
 import '../widgets/voice_text_field.dart';
 
 class CustomerEditScreen extends StatefulWidget {
-  final FirestoreService firestoreService;
+  final SupabaseService supabaseService;
   final VoiceService voiceService;
 
   const CustomerEditScreen({
     super.key,
-    required this.firestoreService,
+    required this.supabaseService,
     required this.voiceService,
   });
 
@@ -131,10 +131,18 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
                             .toList(),
                       );
                     }).toList();
-                    await widget.firestoreService.updateCustomer(
-                      customer.copyWith(familyMembers: updatedMembers),
-                    );
-                    if (ctx.mounted) Navigator.pop(ctx);
+                    try {
+                      await widget.supabaseService.updateCustomer(
+                        customer.copyWith(familyMembers: updatedMembers),
+                      );
+                      if (ctx.mounted) Navigator.pop(ctx);
+                    } catch (error) {
+                      if (ctx.mounted) {
+                        ScaffoldMessenger.of(ctx).showSnackBar(
+                          SnackBar(content: Text('Could not save changes: $error')),
+                        );
+                      }
+                    }
                   },
                   child: const Text('సేవ్ చేయి · Save Changes'),
                 ),
@@ -149,10 +157,10 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: widget.firestoreService,
+      animation: widget.supabaseService,
       builder: (context, _) {
         final customers =
-            widget.firestoreService.searchCustomers(_searchCtrl.text);
+            widget.supabaseService.searchCustomers(_searchCtrl.text);
 
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),

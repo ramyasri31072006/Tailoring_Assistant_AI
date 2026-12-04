@@ -8,10 +8,12 @@ import customerModelDart from '../../flutter_app/lib/models/customer_model.dart?
 import orderModelDart from '../../flutter_app/lib/models/order_model.dart?raw';
 import voiceServiceDart from '../../flutter_app/lib/services/voice_service.dart?raw';
 import geminiServiceDart from '../../flutter_app/lib/services/gemini_agent_service.dart?raw';
-import firestoreServiceDart from '../../flutter_app/lib/services/firestore_service.dart?raw';
+import supabaseServiceDart from '../../flutter_app/lib/services/supabase_service.dart?raw';
 import notificationServiceDart from '../../flutter_app/lib/services/notification_service.dart?raw';
 import voiceTextFieldDart from '../../flutter_app/lib/widgets/voice_text_field.dart?raw';
 import priorityScreenDart from '../../flutter_app/lib/screens/priority_dashboard_screen.dart?raw';
+import supabaseAuthGateDart from '../../flutter_app/lib/screens/supabase_auth_gate.dart?raw';
+import tailorHomeShellDart from '../../flutter_app/lib/screens/tailor_home_shell.dart?raw';
 import orderFormScreenDart from '../../flutter_app/lib/screens/order_form_screen.dart?raw';
 import customerEditScreenDart from '../../flutter_app/lib/screens/customer_edit_screen.dart?raw';
 import incomeScreenDart from '../../flutter_app/lib/screens/income_dashboard_screen.dart?raw';
@@ -25,10 +27,12 @@ const FLUTTER_FILES = [
   { path: 'lib/models/order_model.dart', content: orderModelDart },
   { path: 'lib/services/voice_service.dart', content: voiceServiceDart },
   { path: 'lib/services/gemini_agent_service.dart', content: geminiServiceDart },
-  { path: 'lib/services/firestore_service.dart', content: firestoreServiceDart },
+  { path: 'lib/services/supabase_service.dart', content: supabaseServiceDart },
   { path: 'lib/services/notification_service.dart', content: notificationServiceDart },
   { path: 'lib/widgets/voice_text_field.dart', content: voiceTextFieldDart },
   { path: 'lib/screens/priority_dashboard_screen.dart', content: priorityScreenDart },
+  { path: 'lib/screens/supabase_auth_gate.dart', content: supabaseAuthGateDart },
+  { path: 'lib/screens/tailor_home_shell.dart', content: tailorHomeShellDart },
   { path: 'lib/screens/order_form_screen.dart', content: orderFormScreenDart },
   { path: 'lib/screens/customer_edit_screen.dart', content: customerEditScreenDart },
   { path: 'lib/screens/income_dashboard_screen.dart', content: incomeScreenDart },
@@ -75,7 +79,7 @@ export const FlutterCodeModal: React.FC<FlutterCodeModalProps> = ({
                 Flutter Mobile Source Code (Material 3 · Dart)
               </h2>
               <p className="text-xs text-slate-500">
-                15 production-ready files located in /flutter_app/
+                17 project files located in /flutter_app/
               </p>
             </div>
           </div>

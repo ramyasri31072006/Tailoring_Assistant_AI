@@ -1,29 +1,29 @@
 import 'package:flutter/material.dart';
 import '../models/order_model.dart';
-import '../services/firestore_service.dart';
+import '../services/supabase_service.dart';
 import '../services/voice_service.dart';
 
 class IncomeDashboardScreen extends StatelessWidget {
-  final FirestoreService firestoreService;
+  final SupabaseService supabaseService;
   final VoiceService voiceService;
 
   const IncomeDashboardScreen({
     super.key,
-    required this.firestoreService,
+    required this.supabaseService,
     required this.voiceService,
   });
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: firestoreService,
+      animation: supabaseService,
       builder: (context, _) {
         final now = DateTime.now();
         final todayStart = DateTime(now.year, now.month, now.day);
         final weekStart = todayStart.subtract(const Duration(days: 7));
         final monthStart = DateTime(now.year, now.month, 1);
 
-        final orders = firestoreService.allOrders;
+        final orders = supabaseService.allOrders;
         double sumWhere(bool Function(OrderModel) test) =>
             orders.where(test).fold(0.0, (s, o) => s + o.totalPrice);
 

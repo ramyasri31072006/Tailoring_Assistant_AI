@@ -15,10 +15,8 @@ dependencies:
   flutter_tts: ^4.2.0
   # Agentic AI Layer (Gemini 2.5 Flash)
   google_generative_ai: ^0.4.6
-  # Firebase Database (Offline Sync) & Sample Photo Storage
-  firebase_core: ^3.8.1
-  cloud_firestore: ^5.5.1
-  firebase_storage: ^12.3.7
+  # Supabase database and authentication
+  supabase_flutter: ^2.8.4
   # Camera & WhatsApp Notifications
   image_picker: ^1.1.2
   url_launcher: ^6.3.1
