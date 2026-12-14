@@ -9,7 +9,6 @@ import { speakTelugu, stopSpeaking } from '../services/voiceService';
 
 interface IncomeDashboardProps {
   orders: OrderModel[];
-  speakTriggerRef?: React.MutableRefObject<(() => void) | null>;
 }
 
 function dateOffsetIso(days: number): string {
@@ -20,7 +19,6 @@ function dateOffsetIso(days: number): string {
 
 export const IncomeDashboard: React.FC<IncomeDashboardProps> = ({
   orders,
-  speakTriggerRef,
 }) => {
   const [isSpeaking, setIsSpeaking] = useState(false);
 
@@ -64,14 +62,10 @@ export const IncomeDashboard: React.FC<IncomeDashboardProps> = ({
       return;
     }
     setIsSpeaking(true);
-    const speech = `ఈరోజు ఆదాయం ${todayIncome} రూపాయలు. ఈ వారం ఆదాయం ${weeklyIncome} రూపాయలు. ఈ నెల మొత్తం ఆదాయం ${monthlyIncome} రూపాయలు. ఇంకా రావాల్సిన బాకీ ${pendingBalance} రూపాయలు.`;
+    const speech = `ఆదాయం వివరాలు. ఈరోజు ఆదాయం ${todayIncome} రూపాయలు. ఈ వారం మొత్తం ఆదాయం ${weeklyIncome} రూపాయలు. ఈ నెల మొత్తం ఆదాయం ${monthlyIncome} రూపాయలు. కొత్త కుట్టు ఆర్డర్ల ద్వారా వచ్చిన మొత్తం ${stitchingIncome} రూపాయలు. బట్టల మార్పుల ద్వారా వచ్చిన మొత్తం ${alterationIncome} రూపాయలు. ఇప్పటివరకు వసూలైన మొత్తం ${paidTotal} రూపాయలు. కస్టమర్ల నుంచి ఇంకా రావాల్సిన బాకీ ${pendingBalance} రూపాయలు.`;
     await speakTelugu(speech);
     setIsSpeaking(false);
   };
-
-  if (speakTriggerRef) {
-    speakTriggerRef.current = handleSpeakIncome;
-  }
 
   return (
     <div className="space-y-6">

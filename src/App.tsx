@@ -1,12 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  Code2,
   IndianRupee,
   LayoutDashboard,
   LogOut,
-  Mic,
   PlusCircle,
-  Square,
   Users,
 } from 'lucide-react';
 import { Session, SupabaseClient } from '@supabase/supabase-js';
@@ -19,9 +16,7 @@ import { PriorityDashboard } from './components/PriorityDashboard';
 import { OrderFormScreen } from './components/OrderFormScreen';
 import { CustomerEditScreen } from './components/CustomerEditScreen';
 import { IncomeDashboard } from './components/IncomeDashboard';
-import { FlutterCodeModal } from './components/FlutterCodeModal';
 import { SupabaseAuthScreen } from './components/SupabaseAuthScreen';
-import { AgentApiError, interpretVoiceCommand } from './services/agentApi';
 import { supabaseClient } from './services/supabaseClient';
 import {
   loadTailorData,
@@ -29,10 +24,6 @@ import {
   saveOrder,
   saveOrderAndCustomer,
 } from './services/supabaseRepository';
-import {
-  speakTelugu,
-  startTeluguVoiceRecognition,
-} from './services/voiceService';
 
 type TabId = 'dashboard' | 'new_order' | 'customers' | 'income';
 
@@ -117,27 +108,19 @@ function TailorAssistantApp({
   userId: string;
 }) {
   const [activeTab, setActiveTab] = useState<TabId>('dashboard');
-  const [flutterModalOpen, setFlutterModalOpen] = useState(false);
   const [orders, setOrders] = useState<OrderModel[]>([]);
   const [customers, setCustomers] = useState<CustomerModel[]>([]);
   const [dataLoading, setDataLoading] = useState(true);
   const [dataError, setDataError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
 
-  const [customerSearchSeed, setCustomerSearchSeed] = useState('');
-  const [globalListening, setGlobalListening] = useState(false);
-  const [globalVoiceStatus, setGlobalVoiceStatus] = useState<string | null>(
-    null
-  );
-  const globalStopRef = useRef<(() => void) | null>(null);
-  const briefingTriggerRef = useRef<(() => void) | null>(null);
-  const incomeSpeakTriggerRef = useRef<(() => void) | null>(null);
+  const [appStatus, setAppStatus] = useState<string | null>(null);
 
   const handleSignOut = async () => {
     const { error } = await client.auth.signOut();
     if (error) {
       console.error('Unable to sign out:', error);
-      setGlobalVoiceStatus('ఖాతా నుంచి నిష్క్రమించలేకపోయాము.');
+      setAppStatus('ఖాతా నుంచి నిష్క్రమించలేకపోయాము.');
     }
   };
 
@@ -248,82 +231,6 @@ function TailorAssistantApp({
     );
   };
 
-  const executeGlobalVoiceCommand = async (spokenText: string) => {
-    if (!spokenText.trim()) return;
-    setGlobalVoiceStatus(`“${spokenText}” — అర్థం చేసుకుంటున్నాము...`);
-    try {
-      const pending = orders.filter((o) => o.status === 'pending');
-      const result = await interpretVoiceCommand(spokenText, pending);
-      setGlobalVoiceStatus(result.teluguConfirmation);
-
-      if (result.intent === 'complete_order' && result.orderId) {
-        await handleCompleteOrder(result.orderId);
-        setActiveTab('dashboard');
-      } else if (result.intent === 'open_new_order') {
-        setActiveTab('new_order');
-      } else if (result.intent === 'speak_income') {
-        setActiveTab('income');
-        setTimeout(() => incomeSpeakTriggerRef.current?.(), 150);
-      } else if (result.intent === 'speak_briefing') {
-        setActiveTab('dashboard');
-        setTimeout(() => briefingTriggerRef.current?.(), 150);
-      } else if (result.intent === 'search_customer') {
-        setCustomerSearchSeed(result.searchQuery);
-        setActiveTab('customers');
-      }
-
-      if (result.teluguConfirmation) {
-        await speakTelugu(result.teluguConfirmation);
-      }
-    } catch (err) {
-      console.error('Unable to process voice command:', err);
-      setGlobalVoiceStatus(
-        err instanceof AgentApiError && err.status === 429
-          ? 'కృత్రిమ మేధ సేవ పరిమితి పూర్తయింది. కొంతసేపటి తర్వాత మళ్లీ ప్రయత్నించండి.'
-          : 'మాటల ఆదేశాన్ని అమలు చేయలేకపోయాము.'
-      );
-    }
-  };
-
-  const toggleGlobalMic = () => {
-    if (globalListening) {
-      globalStopRef.current?.();
-      setGlobalListening(false);
-      return;
-    }
-
-    setGlobalListening(true);
-    setGlobalVoiceStatus('వినబడుతోంది... ఉదాహరణకు: "పూర్తయింది", "కొత్త ఆర్డర్", "ఆదాయం చెప్పు"');
-    let latest = '';
-    let processed = false;
-    const processOnce = (text: string) => {
-      if (processed || !text.trim()) return;
-      processed = true;
-      setGlobalListening(false);
-      void executeGlobalVoiceCommand(text);
-    };
-
-    globalStopRef.current = startTeluguVoiceRecognition({
-      onTranscript: (text, isFinal) => {
-        latest = text;
-        setGlobalVoiceStatus(`“${text}”`);
-        if (isFinal) {
-          processOnce(text);
-        }
-      },
-      onError: (msg) => {
-        processed = true;
-        console.error('Voice recognition error:', msg);
-        setGlobalVoiceStatus('మాటలను వినలేకపోయాము. మళ్లీ ప్రయత్నించండి.');
-        setGlobalListening(false);
-      },
-      onEnd: () => {
-        setGlobalListening(false);
-        processOnce(latest);
-      },
-    });
-  };
-
   const navItems: Array<{
     id: TabId;
     telugu: string;
@@ -416,26 +323,18 @@ function TailorAssistantApp({
               <LogOut className="h-4 w-4" />
               <span>నిష్క్రమించండి</span>
             </button>
-            <button
-              type="button"
-              onClick={() => setFlutterModalOpen(true)}
-              className="flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-bold text-[#141824] hover:bg-slate-50 whitespace-nowrap shrink-0"
-            >
-              <Code2 className="h-4 w-4 text-[#1E3A8A]" />
-              <span>మొబైల్ అనువర్తన మూల సంకేతం</span>
-            </button>
           </div>
         </div>
       </header>
 
       {/* ప్రధాన భాగం */}
       <main className="mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-7">
-        {globalVoiceStatus && (
+        {appStatus && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-950">
-            <span>{globalVoiceStatus}</span>
+            <span>{appStatus}</span>
             <button
               type="button"
-              onClick={() => setGlobalVoiceStatus(null)}
+              onClick={() => setAppStatus(null)}
               className="text-xs font-bold text-indigo-700 hover:underline"
             >
               మూసివేయి
@@ -448,7 +347,6 @@ function TailorAssistantApp({
             orders={orders}
             onCompleteOrder={handleCompleteOrder}
             onPickupOrder={handlePickupOrder}
-            briefingTriggerRef={briefingTriggerRef}
           />
         )}
 
@@ -462,7 +360,6 @@ function TailorAssistantApp({
         {activeTab === 'customers' && (
           <CustomerEditScreen
             customers={customers}
-            initialSearchQuery={customerSearchSeed}
             onUpdateCustomer={handleUpdateCustomer}
           />
         )}
@@ -470,32 +367,9 @@ function TailorAssistantApp({
         {activeTab === 'income' && (
           <IncomeDashboard
             orders={orders}
-            speakTriggerRef={incomeSpeakTriggerRef}
           />
         )}
       </main>
-
-      {/* మాటల సహాయక బటన్ */}
-      <div className="fixed bottom-20 right-4 z-30 md:bottom-6 md:right-6">
-        <button
-          type="button"
-          onClick={toggleGlobalMic}
-          className={`flex min-h-[54px] items-center gap-2 rounded-2xl px-4 py-3 text-sm font-bold text-white shadow-lg transition-transform active:scale-95 ${
-            globalListening
-              ? 'bg-red-600 hover:bg-red-700'
-              : 'bg-[#1E3A8A] hover:bg-[#172D6E]'
-          }`}
-        >
-          {globalListening ? (
-            <Square className="h-5 w-5 animate-pulse fill-current" />
-          ) : (
-            <Mic className="h-5 w-5" />
-          )}
-          <span className="whitespace-nowrap">
-            {globalListening ? 'వినబడుతోంది...' : 'మాట్లాడండి'}
-          </span>
-        </button>
-      </div>
 
       {/* దిగువ నావిగేషన్ */}
       <nav
@@ -522,10 +396,6 @@ function TailorAssistantApp({
         })}
       </nav>
 
-      <FlutterCodeModal
-        open={flutterModalOpen}
-        onClose={() => setFlutterModalOpen(false)}
-      />
     </div>
   );
 }

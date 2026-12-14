@@ -9,16 +9,14 @@ import { VoiceTextField } from './VoiceTextField';
 
 interface CustomerEditScreenProps {
   customers: CustomerModel[];
-  initialSearchQuery?: string;
   onUpdateCustomer: (updated: CustomerModel) => Promise<void>;
 }
 
 export const CustomerEditScreen: React.FC<CustomerEditScreenProps> = ({
   customers,
-  initialSearchQuery = '',
   onUpdateCustomer,
 }) => {
-  const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
+  const [searchQuery, setSearchQuery] = useState('');
   const [editingTarget, setEditingTarget] = useState<{
     customer: CustomerModel;
     member: FamilyMemberProfile;
@@ -36,8 +34,14 @@ export const CustomerEditScreen: React.FC<CustomerEditScreenProps> = ({
   const filtered = customers.filter((c) => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
+    let phoneQuery = q.replace(/\D/g, '');
+    if (phoneQuery.startsWith('0091') && phoneQuery.length === 14) {
+      phoneQuery = phoneQuery.slice(4);
+    } else if (phoneQuery.startsWith('91') && phoneQuery.length === 12) {
+      phoneQuery = phoneQuery.slice(2);
+    }
     return (
-      c.phone.includes(q) ||
+      (phoneQuery.length > 0 && c.phone.includes(phoneQuery)) ||
       c.primaryContactName.toLowerCase().includes(q) ||
       c.familyMembers.some((m) => m.name.toLowerCase().includes(q))
     );

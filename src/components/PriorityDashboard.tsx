@@ -25,7 +25,6 @@ interface PriorityDashboardProps {
   orders: OrderModel[];
   onCompleteOrder: (orderId: string) => Promise<void>;
   onPickupOrder: (orderId: string) => Promise<void>;
-  briefingTriggerRef?: React.MutableRefObject<(() => void) | null>;
 }
 
 type FilterMode = 'all' | 'new_stitching' | 'alteration';
@@ -34,7 +33,6 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
   orders,
   onCompleteOrder,
   onPickupOrder,
-  briefingTriggerRef,
 }) => {
   const [filter, setFilter] = useState<FilterMode>('all');
   const [briefingLoading, setBriefingLoading] = useState(false);
@@ -77,9 +75,11 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
     setBriefingLoading(true);
     try {
       const result = await generateMorningBriefing(orders);
-      setBriefingText(result);
+      const teluguSpeech = `ఆర్డర్ల సంఖ్యలు: అత్యవసర ఆర్డర్లు ${redCount}. త్వరలో ఇవ్వాల్సిన ఆర్డర్లు ${yellowCount}. తర్వాత ఇవ్వాల్సిన ఆర్డర్లు ${greenCount}. ${result.teluguSpeech}`;
+      const briefing = { ...result, teluguSpeech };
+      setBriefingText(briefing);
       setIsSpeaking(true);
-      await speakTelugu(result.teluguSpeech);
+      await speakTelugu(teluguSpeech);
     } catch (err) {
       console.error('Unable to generate morning briefing:', err);
       setBriefingError(
@@ -92,10 +92,6 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
       setIsSpeaking(false);
     }
   };
-
-  if (briefingTriggerRef) {
-    briefingTriggerRef.current = handleMorningBriefing;
-  }
 
   const handleMarkFinished = async (order: OrderModel) => {
     if (completionSavingIdsRef.current.has(order.id)) return;

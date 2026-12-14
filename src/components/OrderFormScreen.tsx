@@ -1,10 +1,7 @@
 import React, { useRef, useState } from 'react';
 import {
   Camera,
-  Mic,
   Plus,
-  Sparkles,
-  Square,
   Trash2,
   UserPlus,
   Users,
@@ -20,13 +17,9 @@ import { VoiceTextField } from './VoiceTextField';
 import {
   AgentApiError,
   parseDeadlineWithAgent,
-  parseGarmentsWithAgent,
 } from '../services/agentApi';
 import { parseRelativeDeadline } from '../services/deadlineParser';
-import {
-  speakTelugu,
-  startTeluguVoiceRecognition,
-} from '../services/voiceService';
+import { speakTelugu } from '../services/voiceService';
 
 interface OrderFormScreenProps {
   customers: CustomerModel[];
@@ -56,6 +49,10 @@ function createEmptyGarment(index: number): GarmentItem {
   };
 }
 
+function parseGarmentPrice(value: string): number {
+  return Number(value.replace(/[^\d.]/g, '')) || 0;
+}
+
 export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
   customers,
   onSaveOrder,
@@ -75,19 +72,12 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
   const [garments, setGarments] = useState<GarmentItem[]>([
     createEmptyGarment(0),
   ]);
+  const [garmentPriceDrafts, setGarmentPriceDrafts] = useState(['']);
   const [paidAmount, setPaidAmount] = useState('0');
   const [formError, setFormError] = useState<string | null>(null);
   const [isSavingOrder, setIsSavingOrder] = useState(false);
   const submitInProgressRef = useRef(false);
   const pendingOrderIdRef = useRef<string | null>(null);
-
-  // Smart Voice Add state
-  const [smartListening, setSmartListening] = useState(false);
-  const [smartLoading, setSmartLoading] = useState(false);
-  const [smartCommandText, setSmartCommandText] = useState('');
-  const [smartFeedback, setSmartFeedback] = useState<string | null>(null);
-  const smartStopRef = useRef<(() => void) | null>(null);
-  const smartParseInProgressRef = useRef(false);
 
   const normalizedPhone = phone.replace(/\D/g, '').slice(-10);
   const matchedCustomer =
@@ -160,73 +150,6 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
     }
   };
 
-  const runSmartGarmentParse = async (spoken: string) => {
-    if (!spoken.trim() || smartParseInProgressRef.current) return;
-    smartParseInProgressRef.current = true;
-    setSmartLoading(true);
-    setSmartFeedback(null);
-    try {
-      const parsed = await parseGarmentsWithAgent(spoken, category);
-      setGarments((prev) => {
-        // Replace first empty garment card if user hasn't filled it yet
-        const onlyEmptyFirst =
-          prev.length === 1 &&
-          !prev[0].garmentTypeAndModel.trim() &&
-          prev[0].price === 0;
-        return onlyEmptyFirst ? parsed.garments : [...prev, ...parsed.garments];
-      });
-      setSmartFeedback(parsed.teluguReply);
-      await speakTelugu(parsed.teluguReply);
-    } catch (err) {
-      console.error('Unable to parse garment details:', err);
-      setSmartFeedback(
-        err instanceof AgentApiError && err.status === 429
-          ? 'కృత్రిమ మేధ సేవ పరిమితి పూర్తయింది. మాటల వివరాలు పై పెట్టెలో ఉన్నాయి; బట్టల వివరాలను చేతితో నమోదు చేయండి.'
-          : 'బట్టల వివరాలను గుర్తించలేకపోయాము. మళ్లీ ప్రయత్నించండి.'
-      );
-    } finally {
-      smartParseInProgressRef.current = false;
-      setSmartLoading(false);
-    }
-  };
-
-  const handleSmartVoiceButton = () => {
-    if (smartListening) {
-      smartStopRef.current?.();
-      setSmartListening(false);
-      return;
-    }
-
-    setSmartListening(true);
-    setSmartFeedback(null);
-    let latest = '';
-    let processed = false;
-    const processOnce = (text: string) => {
-      if (processed || !text.trim()) return;
-      processed = true;
-      setSmartListening(false);
-      void runSmartGarmentParse(text);
-    };
-    smartStopRef.current = startTeluguVoiceRecognition({
-      onTranscript: (text, isFinal) => {
-        latest = text;
-        setSmartCommandText(text);
-        if (isFinal) {
-          processOnce(text);
-        }
-      },
-      onError: (msg) => {
-        processed = true;
-        setSmartFeedback(msg);
-        setSmartListening(false);
-      },
-      onEnd: () => {
-        setSmartListening(false);
-        processOnce(latest);
-      },
-    });
-  };
-
   const updateGarment = (index: number, patch: Partial<GarmentItem>) => {
     setGarments((prev) =>
       prev.map((item, i) => (i === index ? { ...item, ...patch } : item))
@@ -297,7 +220,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
       ...g,
       garmentTypeAndModel:
         g.garmentTypeAndModel.trim() || `${idx + 1}. బట్ట`,
-      price: Number(g.price) || 0,
+      price: parseGarmentPrice(garmentPriceDrafts[idx] ?? String(g.price)),
     }));
 
     const newOrder: OrderModel = {
@@ -327,8 +250,8 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
     }
   };
 
-  const totalOrderPrice = garments.reduce(
-    (sum, g) => sum + (Number(g.price) || 0),
+  const totalOrderPrice = garmentPriceDrafts.reduce(
+    (sum, price) => sum + parseGarmentPrice(price),
     0
   );
 
@@ -455,6 +378,11 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
                       alterationType: alt.label,
                       price: Number(alt.price),
                     });
+                    setGarmentPriceDrafts((previous) =>
+                      previous.map((price, index) =>
+                        index === 0 ? alt.price : price
+                      )
+                    );
                   }}
                   className="min-h-[40px] rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-950 hover:bg-amber-100"
                 >
@@ -521,88 +449,13 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
               ప్రతి బట్ట వివరాన్ని విడిగా నమోదు చేయండి.
             </p>
           </div>
-        </div>
-
-        {/* Smart Voice Add Bar */}
-        <div className="rounded-2xl border border-teal-200 bg-teal-50/70 p-4 space-y-3">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="font-telugu text-sm font-bold text-teal-950">
-                మాటతో కొత్త బట్ట జతచేయండి
-              </p>
-              <p className="text-xs text-teal-800">
-                ఉదాహరణ: “ఇంకో డ్రెస్ అనార్కలీ మోడల్ 850 రూపాయలు”
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleSmartVoiceButton}
-              disabled={smartLoading}
-              className={`flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white transition-colors whitespace-nowrap ${
-                smartListening
-                  ? 'bg-red-600 hover:bg-red-700'
-                  : 'bg-teal-700 hover:bg-teal-800'
-              }`}
-            >
-              {smartListening ? (
-                <Square className="h-4 w-4 animate-pulse fill-current" />
-              ) : (
-                <Mic className="h-5 w-5" />
-              )}
-              <span>
-                {smartListening
-                  ? 'ఆపండి'
-                  : smartLoading
-                    ? 'విశ్లేషిస్తోంది...'
-                    : 'మాటతో జోడించు'}
-              </span>
-            </button>
-          </div>
-
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <input
-              type="text"
-              value={smartCommandText}
-              onChange={(e) => setSmartCommandText(e.target.value)}
-              placeholder='ఉదా: "ఇంకో డ్రెస్ అనార్కలీ మోడల్ 850 రూపాయలు"'
-              className="min-h-[44px] flex-1 rounded-xl border border-teal-300 bg-white px-3.5 text-sm font-medium text-[#141824] focus:outline-none focus:ring-2 focus:ring-teal-600/30"
-            />
-            <button
-              type="button"
-              onClick={() => runSmartGarmentParse(smartCommandText)}
-              disabled={smartLoading || !smartCommandText.trim()}
-              className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-teal-900 px-4 text-xs font-bold text-white hover:bg-teal-950 disabled:opacity-50 whitespace-nowrap"
-            >
-              <Sparkles className="h-4 w-4" />
-              <span>వివరాలతో బట్టను జోడించు</span>
-            </button>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5">
-            {[
-              'ఇంకో డ్రెస్ అనార్కలీ మోడల్ 850 రూపాయలు',
-              '1 బ్లౌజ్ బోట్ నెక్ 650, 2 పట్టు సారీ ఫాల్ పికో 150',
-            ].map((sample) => (
-              <button
-                key={sample}
-                type="button"
-                onClick={() => {
-                  setSmartCommandText(sample);
-                  runSmartGarmentParse(sample);
-                }}
-                className="rounded-lg border border-teal-200 bg-white px-2.5 py-1 text-xs font-medium text-teal-900 hover:bg-teal-100/60"
-              >
-                ఉదాహరణ: “{sample}”
-              </button>
-            ))}
-          </div>
-
-          {smartFeedback && (
-            <p className="text-xs font-bold text-teal-950 bg-white/80 rounded-lg px-3 py-2 border border-teal-200">
-              {smartFeedback}
-            </p>
-          )}
+          <p
+            aria-live="polite"
+            aria-atomic="true"
+            className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 font-mono-num text-sm font-bold text-emerald-800"
+          >
+            మొత్తం ధర: ₹{totalOrderPrice}
+          </p>
         </div>
 
         {/* Isolated Garment Cards */}
@@ -619,9 +472,14 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
                 {garments.length > 1 && (
                   <button
                     type="button"
-                    onClick={() =>
-                      setGarments((prev) => prev.filter((_, i) => i !== idx))
-                    }
+                    onClick={() => {
+                      setGarments((prev) =>
+                        prev.filter((_, i) => i !== idx)
+                      );
+                      setGarmentPriceDrafts((prev) =>
+                        prev.filter((_, i) => i !== idx)
+                      );
+                    }}
                     className="flex h-10 w-10 items-center justify-center rounded-lg text-red-600 hover:bg-red-50"
                     title="తొలగించు"
                   >
@@ -732,12 +590,16 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
               )}
 
               <VoiceTextField
-                value={g.price ? String(g.price) : ''}
-                onChange={(v) =>
-                  updateGarment(idx, {
-                    price: Number(v.replace(/[^\d.]/g, '')) || 0,
-                  })
-                }
+                value={garmentPriceDrafts[idx] ?? ''}
+                onChange={(value) => {
+                  const price = value.replace(/[^\d.]/g, '');
+                  setGarmentPriceDrafts((previous) =>
+                    previous.map((draft, index) =>
+                      index === idx ? price : draft
+                    )
+                  );
+                  updateGarment(idx, { price: parseGarmentPrice(price) });
+                }}
                 teluguLabel="కుట్టు ధర (₹)"
                 englishLabel="కుట్టు ధర"
                 placeholder="650"
@@ -750,9 +612,10 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
 
         <button
           type="button"
-          onClick={() =>
-            setGarments((prev) => [...prev, createEmptyGarment(prev.length)])
-          }
+          onClick={() => {
+            setGarments((prev) => [...prev, createEmptyGarment(prev.length)]);
+            setGarmentPriceDrafts((prev) => [...prev, '']);
+          }}
           className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-white px-4 py-3 text-sm font-bold text-[#141824] hover:border-slate-400 hover:bg-slate-50"
         >
           <Plus className="h-5 w-5" />
