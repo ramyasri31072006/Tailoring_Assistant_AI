@@ -9,7 +9,7 @@ class FamilyMemberProfile {
   const FamilyMemberProfile({
     required this.memberId,
     required this.name,
-    this.relationLabel = 'కుటుంబ సభ్యులు (Member)',
+    this.relationLabel = 'కుటుంబ సభ్యుడు',
     this.savedGarments = const [],
   });
 
@@ -39,7 +39,7 @@ class FamilyMemberProfile {
     return FamilyMemberProfile(
       memberId: (map['memberId'] ?? '').toString(),
       name: (map['name'] ?? '').toString(),
-      relationLabel: (map['relationLabel'] ?? 'Member').toString(),
+      relationLabel: (map['relationLabel'] ?? 'కుటుంబ సభ్యుడు').toString(),
       savedGarments: rawGarments
           .whereType<Map<String, dynamic>>()
           .map(GarmentItem.fromMap)

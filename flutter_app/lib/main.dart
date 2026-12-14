@@ -37,7 +37,7 @@ class SupabaseConfigurationApp extends StatelessWidget {
             padding: const EdgeInsets.all(24),
             child: Text(
               error ??
-                  'Supabase is not configured. Run Flutter with SUPABASE_URL and SUPABASE_ANON_KEY dart-defines.',
+                  'సేవా అనుసంధానం సిద్ధంగా లేదు. అవసరమైన అనుసంధాన వివరాలతో అనువర్తనాన్ని ప్రారంభించండి.',
               textAlign: TextAlign.center,
             ),
           ),
@@ -53,7 +53,7 @@ class TeluguTailorApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'టైలర్ అసిస్టెంట్ · Telugu Tailor AI',
+      title: 'టైలర్ సహాయకుడు',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,

@@ -32,6 +32,8 @@ class VoiceTextField extends StatefulWidget {
 class _VoiceTextFieldState extends State<VoiceTextField>
     with SingleTickerProviderStateMixin {
   bool _isListening = false;
+  int _listeningSession = 0;
+  int? _completedSession;
   late final AnimationController _pulseController;
 
   @override
@@ -51,13 +53,17 @@ class _VoiceTextFieldState extends State<VoiceTextField>
 
   Future<void> _toggleMic() async {
     if (_isListening) {
+      final session = _listeningSession;
       await widget.voiceService.stopListening();
+      if (!mounted) return;
       _pulseController.stop();
       setState(() => _isListening = false);
-      widget.onVoiceCompleted?.call(widget.controller.text);
+      _completeOnce(session);
       return;
     }
 
+    final session = ++_listeningSession;
+    _completedSession = null;
     setState(() => _isListening = true);
     _pulseController.repeat(reverse: true);
 
@@ -74,9 +80,15 @@ class _VoiceTextFieldState extends State<VoiceTextField>
         if (!mounted) return;
         _pulseController.stop();
         setState(() => _isListening = false);
-        widget.onVoiceCompleted?.call(widget.controller.text);
+        _completeOnce(session);
       },
     );
+  }
+
+  void _completeOnce(int session) {
+    if (session != _listeningSession || _completedSession == session) return;
+    _completedSession = session;
+    widget.onVoiceCompleted?.call(widget.controller.text);
   }
 
   @override
@@ -97,15 +109,6 @@ class _VoiceTextFieldState extends State<VoiceTextField>
                   color: Color(0xFF141824),
                 ),
               ),
-              const SizedBox(width: 8),
-              Text(
-                '· ${widget.englishLabel}',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: Colors.grey.shade700,
-                ),
-              ),
             ],
           ),
         ),
@@ -121,7 +124,7 @@ class _VoiceTextFieldState extends State<VoiceTextField>
                 style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
                 decoration: InputDecoration(
                   hintText: _isListening
-                      ? 'వినబడుతోంది... మాట్లాడండి (Listening...)'
+                      ? 'వినబడుతోంది... మాట్లాడండి'
                       : widget.hintText,
                   filled: true,
                   fillColor:
@@ -168,7 +171,7 @@ class _VoiceTextFieldState extends State<VoiceTextField>
                         ),
                       ),
                       icon: Icon(_isListening ? Icons.stop_rounded : Icons.mic_rounded, size: 28),
-                      tooltip: 'మాట్లాడండి (Speak)',
+                      tooltip: 'మాట్లాడండి',
                     ),
                   ),
                 );

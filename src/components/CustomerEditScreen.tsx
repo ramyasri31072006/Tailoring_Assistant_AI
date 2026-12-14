@@ -92,9 +92,8 @@ export const CustomerEditScreen: React.FC<CustomerEditScreenProps> = ({
       await onUpdateCustomer(updatedCustomer);
       setEditingTarget(null);
     } catch (error) {
-      setEditError(
-        error instanceof Error ? error.message : 'Unable to save measurements.'
-      );
+      console.error('Unable to save measurements:', error);
+      setEditError('కొలతలను భద్రపరచలేకపోయాము. మళ్లీ ప్రయత్నించండి.');
     }
   };
 
@@ -115,7 +114,7 @@ export const CustomerEditScreen: React.FC<CustomerEditScreenProps> = ({
       {filtered.length === 0 ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
           <p className="font-telugu text-base font-bold text-[#141824]">
-            కస్టమర్ దొరకలేదు · No matching customers found
+            కస్టమర్ వివరాలు దొరకలేదు
           </p>
         </div>
       ) : (
@@ -134,7 +133,7 @@ export const CustomerEditScreen: React.FC<CustomerEditScreenProps> = ({
                     <Phone className="h-3.5 w-3.5" />
                     <span>{customer.phone}</span>
                     <span aria-hidden="true">·</span>
-                    <span>{customer.familyMembers.length} family profiles</span>
+                    <span>{customer.familyMembers.length} కుటుంబ సభ్యులు</span>
                   </p>
                 </div>
               </div>
@@ -174,9 +173,9 @@ export const CustomerEditScreen: React.FC<CustomerEditScreenProps> = ({
                               {g.garmentTypeAndModel}
                             </p>
                             <p className="mt-1 font-mono-num text-xs text-slate-600">
-                              Chest: {g.measurements.chest || '-'} · Waist:{' '}
-                              {g.measurements.waist || '-'} · Len:{' '}
-                              {g.measurements.length || '-'} · Slv:{' '}
+                              ఛాతీ: {g.measurements.chest || '-'} · నడుము:{' '}
+                              {g.measurements.waist || '-'} · పొడవు:{' '}
+                              {g.measurements.length || '-'} · చేతి పొడవు:{' '}
                               {g.measurements.sleeve || '-'}
                             </p>
                             <p className="mt-0.5 font-mono-num text-xs font-bold text-emerald-700">
@@ -187,7 +186,7 @@ export const CustomerEditScreen: React.FC<CustomerEditScreenProps> = ({
                             type="button"
                             onClick={() => openEditor(customer, member, g)}
                             className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-[#1E3A8A] hover:bg-indigo-50"
-                            title="కొలతలు మార్చండి (Edit Measurements)"
+                            title="కొలతలు మార్చండి"
                           >
                             <Edit3 className="h-4 w-4" />
                           </button>
@@ -215,7 +214,7 @@ export const CustomerEditScreen: React.FC<CustomerEditScreenProps> = ({
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div>
                 <h3 className="font-telugu text-lg font-bold text-[#141824]">
-                  కొలతలు మార్చండి · Edit Measurements
+                  కొలతలు మార్చండి
                 </h3>
                 <p className="text-xs text-slate-600">
                   {editingTarget.member.name} ({editingTarget.customer.phone})
@@ -278,7 +277,7 @@ export const CustomerEditScreen: React.FC<CustomerEditScreenProps> = ({
 
             {editError && (
               <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-                Could not save changes: {editError}
+                మార్పులను భద్రపరచలేకపోయాము: {editError}
               </p>
             )}
 
@@ -288,14 +287,14 @@ export const CustomerEditScreen: React.FC<CustomerEditScreenProps> = ({
                 onClick={() => setEditingTarget(null)}
                 className="min-h-[50px] flex-1 rounded-xl border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-50"
               >
-                రద్దు (Cancel)
+                రద్దు
               </button>
               <button
                 type="button"
                 onClick={handleSaveEdit}
                 className="min-h-[50px] flex-1 rounded-xl bg-[#1E3A8A] font-bold text-white hover:bg-[#172D6E]"
               >
-                సేవ్ చేయి · Save Changes
+                భద్రపరచండి
               </button>
             </div>
           </div>

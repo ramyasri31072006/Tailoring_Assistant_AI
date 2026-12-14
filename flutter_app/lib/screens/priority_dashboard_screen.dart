@@ -26,6 +26,8 @@ class PriorityDashboardScreen extends StatefulWidget {
 class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
   String _filter = 'all'; // 'all' | 'new_stitching' | 'alteration'
   bool _isSpeakingBriefing = false;
+  final Set<String> _completingOrderIds = {};
+  final Set<String> _pickingUpOrderIds = {};
 
   Future<void> _speakMorningBriefing() async {
     setState(() => _isSpeakingBriefing = true);
@@ -33,27 +35,97 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
       final text = await widget.geminiService
           .generateMorningBriefing(widget.supabaseService.activeOrdersSorted);
       await widget.voiceService.speakTelugu(text);
+    } catch (error) {
+      debugPrint('Unable to generate morning briefing: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('ఉదయపు వివరాలను తెచ్చుకోలేకపోయాము. మళ్లీ ప్రయత్నించండి.'),
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isSpeakingBriefing = false);
     }
   }
 
   Future<void> _completeOrder(OrderModel order) async {
-    final completed = await widget.supabaseService.markOrderCompleted(order.id);
-    if (completed == null) return;
-    await widget.voiceService.speakTelugu(
-      '${completed.customerName} గారి ఆర్డర్ పూర్తయింది. వాట్సాప్ మెసేజ్ పంపుతున్నాము.',
-    );
-    await NotificationService.sendWhatsAppCompletionAlert(completed);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'పూర్తయింది! ₹${completed.totalPrice.toStringAsFixed(0)} ఆదాయంలో జతచేయబడింది.',
+    if (!_completingOrderIds.add(order.id)) return;
+    setState(() {});
+    try {
+      final completed =
+          await widget.supabaseService.markOrderCompleted(order.id);
+      if (completed == null) return;
+      try {
+        await widget.voiceService.speakTelugu(
+          '${completed.customerName} గారి కుట్టు పని పూర్తయింది. వాట్సాప్ సందేశం పంపడానికి సిద్ధంగా ఉంది.',
+        );
+      } catch (error) {
+        debugPrint('Unable to speak order completion: $error');
+      }
+      final whatsappOpened =
+          await NotificationService.sendWhatsAppCompletionAlert(completed);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              whatsappOpened
+                  ? 'కుట్టడం పూర్తయింది. గ్రాహకుడు తీసుకెళ్లిన తర్వాతే ఆదాయంలో చేరుతుంది.'
+                  : 'కుట్టడం పూర్తయింది. వాట్సాప్ సందేశాన్ని తెరవలేకపోయాము.',
+            ),
+            backgroundColor: const Color(0xFF059669),
           ),
-          backgroundColor: const Color(0xFF059669),
-        ),
-      );
+        );
+      }
+    } catch (error) {
+      debugPrint('Unable to complete order: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('ఆర్డర్ పూర్తయినట్లు నమోదు చేయలేకపోయాము.'),
+          ),
+        );
+      }
+    } finally {
+      _completingOrderIds.remove(order.id);
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _markPickedUp(OrderModel order) async {
+    if (!_pickingUpOrderIds.add(order.id)) return;
+    setState(() {});
+    try {
+      final pickedUp =
+          await widget.supabaseService.markOrderPickedUp(order.id);
+      if (pickedUp == null) {
+        throw StateError('తీసుకెళ్లిన ఆర్డర్ కనుగొనబడలేదు.');
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '${pickedUp.customerName} గారు బట్టను తీసుకెళ్లారు. ₹${pickedUp.totalPrice.toStringAsFixed(0)} ఆదాయంలో చేరింది.',
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      debugPrint('Unable to record order pickup: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              error.toString().contains('picked_up_at')
+                  ? 'తీసుకెళ్లిన తేదీ నమోదు కోసం Supabase లో కొత్త డేటాబేస్ మార్పును అమలు చేయండి.'
+                  : 'తీసుకెళ్లిన వివరాన్ని భద్రపరచలేకపోయాము.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      _pickingUpOrderIds.remove(order.id);
+      if (mounted) setState(() {});
     }
   }
 
@@ -81,10 +153,10 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
 
   String _urgencyLabel(OrderModel order) {
     final days = order.daysRemaining;
-    if (days < 0) return 'ఆలస్యం · ${days.abs()}d Overdue';
-    if (days == 0) return 'ఈరోజు · Due Today';
-    if (days == 1) return 'రేపు · Due Tomorrow';
-    return '$days రోజుల్లో · In $days Days';
+    if (days < 0) return 'ఆలస్యం · ${days.abs()} రోజులు';
+    if (days == 0) return 'ఈరోజు ఇవ్వాలి';
+    if (days == 1) return 'రేపు ఇవ్వాలి';
+    return '$days రోజుల్లో ఇవ్వాలి';
   }
 
   @override
@@ -146,7 +218,7 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
                             ),
                             SizedBox(height: 2),
                             Text(
-                              'Tap for Morning AI Voice Briefing (te-IN)',
+                              'ఈ రోజు పనుల వివరాలను వినండి',
                               style: TextStyle(
                                 color: Color(0xFFDBEAFE),
                                 fontSize: 13,
@@ -168,19 +240,19 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
               child: Row(
                 children: [
                   _FilterButton(
-                    label: 'అన్నీ (All)',
+                    label: 'అన్నీ',
                     selected: _filter == 'all',
                     onTap: () => setState(() => _filter = 'all'),
                   ),
                   const SizedBox(width: 8),
                   _FilterButton(
-                    label: 'కొత్త కుట్టు (New Stitching)',
+                    label: 'కొత్త కుట్టు',
                     selected: _filter == 'new_stitching',
                     onTap: () => setState(() => _filter = 'new_stitching'),
                   ),
                   const SizedBox(width: 8),
                   _FilterButton(
-                    label: 'ఆల్టరేషన్ (Alterations)',
+                    label: 'మార్పులు',
                     selected: _filter == 'alteration',
                     onTap: () => setState(() => _filter = 'alteration'),
                   ),
@@ -194,7 +266,7 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
                 padding: EdgeInsets.symmetric(vertical: 48),
                 child: Center(
                   child: Text(
-                    'పెండింగ్ ఆర్డర్లు లేవు (No pending orders)',
+                    'పెండింగ్ ఆర్డర్లు లేవు',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                   ),
                 ),
@@ -243,7 +315,7 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${order.phone} · ${order.category == OrderCategory.alteration ? 'ఆల్టరేషన్ (Alteration)' : 'కొత్త కుట్టు (New Stitching)'}',
+                        '${order.phone} · ${order.category == OrderCategory.alteration ? 'మార్పులు' : 'కొత్త కుట్టు'}',
                         style: TextStyle(
                           fontSize: 14,
                           color: Colors.grey.shade800,
@@ -298,7 +370,9 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
                           SizedBox(
                             height: 52,
                             child: FilledButton.icon(
-                              onPressed: () => _completeOrder(order),
+                              onPressed: _completingOrderIds.contains(order.id)
+                                  ? null
+                                  : () => _completeOrder(order),
                               style: FilledButton.styleFrom(
                                 backgroundColor: const Color(0xFF059669),
                                 padding:
@@ -309,7 +383,7 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
                               ),
                               icon: const Icon(Icons.check_circle_rounded),
                               label: const Text(
-                                'పూర్తయింది / Finished',
+                                'కుట్టడం పూర్తయింది',
                                 style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w700,
@@ -323,6 +397,60 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
                   ),
                 );
               }),
+            if (widget.supabaseService.allOrders.any(
+              (order) =>
+                  order.status == OrderStatus.completed &&
+                  order.pickedUpAt == null,
+            )) ...[
+              const SizedBox(height: 8),
+              const Text(
+                'తీసుకెళ్లాల్సిన బట్టలు',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              ...widget.supabaseService.allOrders
+                  .where((order) =>
+                      order.status == OrderStatus.completed &&
+                      order.pickedUpAt == null)
+                  .map((order) => Card(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${order.customerName} · ${order.phone}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(order.garments
+                                  .map((garment) => garment.garmentTypeAndModel)
+                                  .join(', ')),
+                              Text(
+                                'మొత్తం: ₹${order.totalPrice.toStringAsFixed(0)}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              SizedBox(
+                                width: double.infinity,
+                                child: FilledButton.icon(
+                                  onPressed: _pickingUpOrderIds.contains(order.id)
+                                      ? null
+                                      : () => _markPickedUp(order),
+                                  icon: const Icon(Icons.shopping_bag_outlined),
+                                  label: const Text('గ్రాహకుడు తీసుకెళ్లారు'),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )),
+            ],
           ],
         );
       },

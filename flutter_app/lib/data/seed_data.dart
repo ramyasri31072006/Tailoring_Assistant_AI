@@ -8,17 +8,17 @@ class SeedData {
     return [
       CustomerModel(
         phone: '9848012345',
-        primaryContactName: 'లక్ష్మి గారు (Lakshmi)',
+        primaryContactName: 'లక్ష్మి గారు',
         updatedAt: now.subtract(const Duration(days: 1)),
         familyMembers: [
           FamilyMemberProfile(
             memberId: 'fam_lakshmi_1',
-            name: 'లక్ష్మి (Lakshmi)',
-            relationLabel: 'Self',
+            name: 'లక్ష్మి',
+            relationLabel: 'స్వయం',
             savedGarments: const [
               GarmentItem(
                 id: 'g_seed_1',
-                garmentTypeAndModel: '1. Maggam Bridal Blouse (మగ్గం బ్లౌజ్)',
+                garmentTypeAndModel: 'మగ్గం పని పట్టుబ్లౌజు',
                 useSampleGarment: true,
                 measurements: GarmentMeasurements(
                   chest: '36',
@@ -32,12 +32,12 @@ class SeedData {
           ),
           FamilyMemberProfile(
             memberId: 'fam_lakshmi_2',
-            name: 'హారిక (Harika - Daughter)',
-            relationLabel: 'Daughter (కూతురు)',
+            name: 'హారిక',
+            relationLabel: 'కుమార్తె',
             savedGarments: const [
               GarmentItem(
                 id: 'g_seed_2',
-                garmentTypeAndModel: '2. Teal Anarkali Dress (అనార్కలీ డ్రెస్)',
+                garmentTypeAndModel: 'నీలి అనార్కలీ దుస్తులు',
                 useSampleGarment: false,
                 measurements: GarmentMeasurements(
                   chest: '34',
@@ -53,17 +53,17 @@ class SeedData {
       ),
       CustomerModel(
         phone: '9912345678',
-        primaryContactName: 'సుబ్బారావు గారు (Subba Rao)',
+        primaryContactName: 'సుబ్బారావు గారు',
         updatedAt: now.subtract(const Duration(days: 2)),
         familyMembers: [
           FamilyMemberProfile(
             memberId: 'fam_subba_1',
-            name: 'సుబ్బారావు (Subba Rao)',
-            relationLabel: 'Self',
+            name: 'సుబ్బారావు',
+            relationLabel: 'స్వయం',
             savedGarments: const [
               GarmentItem(
                 id: 'g_seed_3',
-                garmentTypeAndModel: 'Cotton Kurta & Shirt Tightening',
+                garmentTypeAndModel: 'పత్తి కుర్తా చొక్కా బిగింపు',
                 useSampleGarment: false,
                 measurements: GarmentMeasurements(
                   chest: '40',
@@ -72,7 +72,7 @@ class SeedData {
                   sleeve: '24',
                 ),
                 price: 180,
-                alterationType: 'Tightening',
+                alterationType: 'బిగింపు',
               ),
             ],
           ),
@@ -80,20 +80,20 @@ class SeedData {
       ),
       CustomerModel(
         phone: '9701122334',
-        primaryContactName: 'పద్మావతి గారు (Padmavathi)',
+        primaryContactName: 'పద్మావతి గారు',
         updatedAt: now.subtract(const Duration(days: 3)),
         familyMembers: [
           FamilyMemberProfile(
             memberId: 'fam_padma_1',
-            name: 'పద్మావతి (Padmavathi)',
-            relationLabel: 'Self',
+            name: 'పద్మావతి',
+            relationLabel: 'స్వయం',
             savedGarments: const [
               GarmentItem(
                 id: 'g_seed_4',
-                garmentTypeAndModel: 'Pattu Saree Fall & Pico (ఫాల్ & పికో)',
+                garmentTypeAndModel: 'పట్టు చీర అంచు మరియు పికో',
                 useSampleGarment: false,
                 price: 150,
-                alterationType: 'Fall & Pico',
+                alterationType: 'ఫాల్ మరియు పికో',
               ),
             ],
           ),
@@ -110,7 +110,7 @@ class SeedData {
         id: 'ord_101',
         phone: '9848012345',
         familyMemberId: 'fam_lakshmi_1',
-        customerName: 'లక్ష్మి (Lakshmi)',
+        customerName: 'లక్ష్మి',
         category: OrderCategory.newStitching,
         createdAt: today.subtract(const Duration(days: 4)),
         deadlineDate: today, // Due Today -> Red Priority
@@ -118,7 +118,7 @@ class SeedData {
         garments: const [
           GarmentItem(
             id: 'og_1',
-            garmentTypeAndModel: '1. Maggam Work Silk Blouse (మగ్గం బ్లౌజ్)',
+            garmentTypeAndModel: 'మగ్గం పని పట్టుబ్లౌజు',
             useSampleGarment: true,
             measurements: GarmentMeasurements(
               chest: '36',
@@ -134,7 +134,7 @@ class SeedData {
         id: 'ord_102',
         phone: '9701122334',
         familyMemberId: 'fam_padma_1',
-        customerName: 'పద్మావతి (Padmavathi)',
+        customerName: 'పద్మావతి',
         category: OrderCategory.alteration,
         createdAt: today.subtract(const Duration(days: 2)),
         deadlineDate: today.subtract(const Duration(days: 1)), // Overdue -> Red Priority
@@ -142,8 +142,8 @@ class SeedData {
         garments: const [
           GarmentItem(
             id: 'og_2',
-            garmentTypeAndModel: 'Pattu Saree Fall & Pico + Zip Change',
-            alterationType: 'Fall & Pico',
+            garmentTypeAndModel: 'పట్టు చీర అంచు, పికో మరియు జిప్ మార్పు',
+            alterationType: 'ఫాల్ మరియు పికో',
             price: 220,
           ),
         ],
@@ -152,7 +152,7 @@ class SeedData {
         id: 'ord_103',
         phone: '9848012345',
         familyMemberId: 'fam_lakshmi_2',
-        customerName: 'హారిక (Harika)',
+        customerName: 'హారిక',
         category: OrderCategory.newStitching,
         createdAt: today.subtract(const Duration(days: 1)),
         deadlineDate: today.add(const Duration(days: 2)), // 2 days -> Yellow Priority
@@ -160,7 +160,7 @@ class SeedData {
         garments: const [
           GarmentItem(
             id: 'og_3',
-            garmentTypeAndModel: '1. Anarkali Long Dress (అనార్కలీ డ్రెస్)',
+            garmentTypeAndModel: 'అనార్కలీ పొడవు దుస్తులు',
             measurements: GarmentMeasurements(
               chest: '34',
               waist: '28',
@@ -171,7 +171,7 @@ class SeedData {
           ),
           GarmentItem(
             id: 'og_4',
-            garmentTypeAndModel: '2. Lining Boat Neck Blouse',
+            garmentTypeAndModel: 'లైనింగ్ పడవ మెడ బ్లౌజు',
             measurements: GarmentMeasurements(
               chest: '34',
               waist: '28',
@@ -186,7 +186,7 @@ class SeedData {
         id: 'ord_104',
         phone: '9912345678',
         familyMemberId: 'fam_subba_1',
-        customerName: 'సుబ్బారావు (Subba Rao)',
+        customerName: 'సుబ్బారావు',
         category: OrderCategory.alteration,
         createdAt: today,
         deadlineDate: today.add(const Duration(days: 5)), // 5 days -> Green Priority
@@ -194,8 +194,8 @@ class SeedData {
         garments: const [
           GarmentItem(
             id: 'og_5',
-            garmentTypeAndModel: 'Handloom Cotton Shirt Tightening',
-            alterationType: 'Tightening',
+            garmentTypeAndModel: 'చేనేత పత్తి చొక్కా బిగింపు',
+            alterationType: 'బిగింపు',
             price: 180,
           ),
         ],
@@ -205,17 +205,18 @@ class SeedData {
         id: 'ord_100',
         phone: '9848012345',
         familyMemberId: 'fam_lakshmi_1',
-        customerName: 'లక్ష్మి (Lakshmi)',
+        customerName: 'లక్ష్మి',
         category: OrderCategory.newStitching,
         createdAt: today.subtract(const Duration(days: 5)),
         deadlineDate: today.subtract(const Duration(days: 1)),
         completedAt: today,
+        pickedUpAt: today,
         status: OrderStatus.completed,
         paidAmount: 750,
         garments: const [
           GarmentItem(
             id: 'og_0',
-            garmentTypeAndModel: 'Princess Cut Blouse (ప్రిన్సెస్ కట్)',
+            garmentTypeAndModel: 'ప్రిన్సెస్ కట్ బ్లౌజు',
             price: 750,
           ),
         ],

@@ -1,4 +1,11 @@
-import { GarmentItem, OrderCategory, OrderModel, getDaysRemaining, getOrderTotalPrice } from '../types/tailor';
+import {
+  GarmentItem,
+  OrderCategory,
+  OrderModel,
+  getDaysRemaining,
+  getOrderTotalPrice,
+  toLocalDateIso,
+} from '../types/tailor';
 
 export interface ParsedDeadlineResponse {
   deadlineIso: string;
@@ -24,21 +31,43 @@ export interface VoiceCommandResponse {
   teluguConfirmation: string;
 }
 
+export class AgentApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number
+  ) {
+    super(message);
+    this.name = 'AgentApiError';
+  }
+}
+
 async function postJson<T>(url: string, body: unknown): Promise<T> {
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  const data = await res.json();
+  const responseText = await res.text();
+  let data: { error?: string };
+  try {
+    data = responseText ? JSON.parse(responseText) : {};
+  } catch {
+    if (!res.ok) {
+      throw new AgentApiError(`Request failed (${res.status})`, res.status);
+    }
+    throw new Error('The agent service returned an invalid response.');
+  }
   if (!res.ok) {
-    throw new Error(data?.error || `Request failed (${res.status})`);
+    throw new AgentApiError(
+      data?.error || `Request failed (${res.status})`,
+      res.status
+    );
   }
   return data as T;
 }
 
 export async function parseDeadlineWithAgent(spokenText: string): Promise<ParsedDeadlineResponse> {
-  const referenceDateIso = new Date().toISOString().split('T')[0];
+  const referenceDateIso = toLocalDateIso();
   return postJson<ParsedDeadlineResponse>('/api/agent/parse-deadline', {
     spokenText,
     referenceDateIso,
@@ -64,19 +93,26 @@ export async function parseGarmentsWithAgent(
     teluguReply: string;
   }>('/api/agent/parse-garment', { spokenText, defaultCategory });
 
-  const mapped: GarmentItem[] = (raw.garments || []).map((g, i) => ({
-    id: `g_${Date.now()}_${i}`,
-    garmentTypeAndModel: g.garmentTypeAndModel || spokenText,
-    useSampleGarment: Boolean(g.useSampleGarment),
-    measurements: {
-      chest: g.chest || '',
-      waist: g.waist || '',
-      length: g.length || '',
-      sleeve: g.sleeve || '',
-    },
-    price: Number(g.price) || 0,
-    alterationType: g.alterationType || undefined,
-  }));
+  const rawGarments = raw.garments || [];
+  const mapped: GarmentItem[] = rawGarments.map((g, i) => {
+    const name = g.garmentTypeAndModel?.trim();
+    return {
+      id: `g_${Date.now()}_${i}`,
+      garmentTypeAndModel:
+        rawGarments.length === 1 && (!name || name === 'బట్ట')
+          ? spokenText.trim()
+          : name || spokenText,
+      useSampleGarment: Boolean(g.useSampleGarment),
+      measurements: {
+        chest: g.chest || '',
+        waist: g.waist || '',
+        length: g.length || '',
+        sleeve: g.sleeve || '',
+      },
+      price: Number(g.price) || 0,
+      alterationType: g.alterationType || undefined,
+    };
+  });
 
   return {
     garments: mapped,

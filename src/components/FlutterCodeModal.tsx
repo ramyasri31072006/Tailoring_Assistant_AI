@@ -76,10 +76,10 @@ export const FlutterCodeModal: React.FC<FlutterCodeModalProps> = ({
             <FileCode2 className="h-5 w-5 text-[#1E3A8A]" />
             <div>
               <h2 className="text-base font-bold text-[#141824]">
-                Flutter Mobile Source Code (Material 3 · Dart)
+                మొబైల్ అనువర్తన మూల సంకేతం
               </h2>
               <p className="text-xs text-slate-500">
-                17 project files located in /flutter_app/
+                /flutter_app/ లోని 17 ఫైళ్లు
               </p>
             </div>
           </div>
@@ -130,12 +130,12 @@ export const FlutterCodeModal: React.FC<FlutterCodeModalProps> = ({
                 {copied ? (
                   <>
                     <Check className="h-3.5 w-3.5 text-emerald-400" />
-                    <span>Copied</span>
+                    <span>నకలు చేశారు</span>
                   </>
                 ) : (
                   <>
                     <Copy className="h-3.5 w-3.5" />
-                    <span>Copy File</span>
+                    <span>ఫైల్ నకలు చేయండి</span>
                   </>
                 )}
               </button>

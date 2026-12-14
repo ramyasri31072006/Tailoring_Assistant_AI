@@ -14,12 +14,15 @@ import {
   GarmentItem,
   OrderCategory,
   OrderModel,
+  toLocalDateIso,
 } from '../types/tailor';
 import { VoiceTextField } from './VoiceTextField';
 import {
+  AgentApiError,
   parseDeadlineWithAgent,
   parseGarmentsWithAgent,
 } from '../services/agentApi';
+import { parseRelativeDeadline } from '../services/deadlineParser';
 import {
   speakTelugu,
   startTeluguVoiceRecognition,
@@ -31,10 +34,10 @@ interface OrderFormScreenProps {
 }
 
 const QUICK_ALTERATIONS = [
-  { label: 'Zip Change (జిప్ మార్పు)', price: '100' },
-  { label: 'Tightening (టైట్ చేయడం)', price: '150' },
-  { label: 'Fall & Pico (ఫాల్ & పికో)', price: '150' },
-  { label: 'Length Hemming (పొడవు తగ్గించడం)', price: '120' },
+  { label: 'జిప్ మార్పు', price: '100' },
+  { label: 'బిగింపు', price: '150' },
+  { label: 'ఫాల్ మరియు పికో', price: '150' },
+  { label: 'పొడవు తగ్గించడం', price: '120' },
 ];
 
 function defaultDeadlineIso(daysOffset = 3): string {
@@ -61,7 +64,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [isNewPerson, setIsNewPerson] = useState(false);
   const [customerName, setCustomerName] = useState('');
-  const [relationLabel, setRelationLabel] = useState('Self (స్వయం)');
+  const [relationLabel, setRelationLabel] = useState('స్వయం');
   const [category, setCategory] = useState<OrderCategory>('new_stitching');
 
   const [deadlineSpoken, setDeadlineSpoken] = useState('3 రోజులు');
@@ -74,6 +77,9 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
   ]);
   const [paidAmount, setPaidAmount] = useState('0');
   const [formError, setFormError] = useState<string | null>(null);
+  const [isSavingOrder, setIsSavingOrder] = useState(false);
+  const submitInProgressRef = useRef(false);
+  const pendingOrderIdRef = useRef<string | null>(null);
 
   // Smart Voice Add state
   const [smartListening, setSmartListening] = useState(false);
@@ -81,6 +87,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
   const [smartCommandText, setSmartCommandText] = useState('');
   const [smartFeedback, setSmartFeedback] = useState<string | null>(null);
   const smartStopRef = useRef<(() => void) | null>(null);
+  const smartParseInProgressRef = useRef(false);
 
   const normalizedPhone = phone.replace(/\D/g, '').slice(-10);
   const matchedCustomer =
@@ -121,7 +128,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
     setIsNewPerson(true);
     setSelectedMemberId(null);
     setCustomerName('');
-    setRelationLabel('Family Member (కుటుంబ సభ్యులు)');
+    setRelationLabel('కుటుంబ సభ్యులు');
   };
 
   const handleParseDeadline = async (spoken: string) => {
@@ -129,13 +136,24 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
     setDeadlineLoading(true);
     setDeadlineStatus(null);
     try {
+      const localResult = parseRelativeDeadline(spoken);
+      if (localResult) {
+        setDeadlineDate(localResult.deadlineIso);
+        setDeadlineStatus(localResult.teluguConfirmation);
+        await speakTelugu(localResult.teluguConfirmation);
+        return;
+      }
+
       const res = await parseDeadlineWithAgent(spoken);
       setDeadlineDate(res.deadlineIso);
-      setDeadlineStatus(`${res.teluguConfirmation} (${res.englishConfirmation})`);
+      setDeadlineStatus(res.teluguConfirmation);
       await speakTelugu(res.teluguConfirmation);
     } catch (err) {
+      console.error('Unable to parse deadline:', err);
       setDeadlineStatus(
-        err instanceof Error ? err.message : 'Unable to parse deadline via Gemini AI.'
+        err instanceof AgentApiError && err.status === 429
+          ? 'కృత్రిమ మేధ సేవ పరిమితి పూర్తయింది. తేదీని కింద నేరుగా ఎంచుకోండి.'
+          : 'గడువు తేదీని గుర్తించలేకపోయాము. మళ్లీ ప్రయత్నించండి.'
       );
     } finally {
       setDeadlineLoading(false);
@@ -143,7 +161,8 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
   };
 
   const runSmartGarmentParse = async (spoken: string) => {
-    if (!spoken.trim()) return;
+    if (!spoken.trim() || smartParseInProgressRef.current) return;
+    smartParseInProgressRef.current = true;
     setSmartLoading(true);
     setSmartFeedback(null);
     try {
@@ -159,10 +178,14 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
       setSmartFeedback(parsed.teluguReply);
       await speakTelugu(parsed.teluguReply);
     } catch (err) {
+      console.error('Unable to parse garment details:', err);
       setSmartFeedback(
-        err instanceof Error ? err.message : 'Gemini AI parsing failed.'
+        err instanceof AgentApiError && err.status === 429
+          ? 'కృత్రిమ మేధ సేవ పరిమితి పూర్తయింది. మాటల వివరాలు పై పెట్టెలో ఉన్నాయి; బట్టల వివరాలను చేతితో నమోదు చేయండి.'
+          : 'బట్టల వివరాలను గుర్తించలేకపోయాము. మళ్లీ ప్రయత్నించండి.'
       );
     } finally {
+      smartParseInProgressRef.current = false;
       setSmartLoading(false);
     }
   };
@@ -171,33 +194,35 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
     if (smartListening) {
       smartStopRef.current?.();
       setSmartListening(false);
-      if (smartCommandText.trim()) {
-        runSmartGarmentParse(smartCommandText);
-      }
       return;
     }
 
     setSmartListening(true);
     setSmartFeedback(null);
     let latest = '';
+    let processed = false;
+    const processOnce = (text: string) => {
+      if (processed || !text.trim()) return;
+      processed = true;
+      setSmartListening(false);
+      void runSmartGarmentParse(text);
+    };
     smartStopRef.current = startTeluguVoiceRecognition({
       onTranscript: (text, isFinal) => {
         latest = text;
         setSmartCommandText(text);
         if (isFinal) {
-          setSmartListening(false);
-          runSmartGarmentParse(text);
+          processOnce(text);
         }
       },
       onError: (msg) => {
+        processed = true;
         setSmartFeedback(msg);
         setSmartListening(false);
       },
       onEnd: () => {
         setSmartListening(false);
-        if (latest.trim()) {
-          runSmartGarmentParse(latest);
-        }
+        processOnce(latest);
       },
     });
   };
@@ -245,48 +270,60 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitInProgressRef.current) return;
     setFormError(null);
 
     if (normalizedPhone.length !== 10) {
       setFormError(
-        'దయచేసి సరైన 10 అంకెల మొబైల్ నంబర్ ఇవ్వండి (Please enter a valid 10-digit phone number).'
+        'దయచేసి సరైన పది అంకెల ఫోన్ నంబర్ నమోదు చేయండి.'
       );
       return;
     }
     if (!customerName.trim()) {
       setFormError(
-        'దయచేసి కస్టమర్ పేరు నమోదు చేయండి (Please enter customer name).'
+        'దయచేసి కస్టమర్ పేరు నమోదు చేయండి.'
       );
       return;
     }
+    if (garments.some((garment) => !garment.garmentTypeAndModel.trim())) {
+      setFormError('ప్రతి బట్టకు రకం లేదా పేరు నమోదు చేయండి.');
+      return;
+    }
+
+    submitInProgressRef.current = true;
+    setIsSavingOrder(true);
 
     const sanitizedGarments = garments.map((g, idx) => ({
       ...g,
       garmentTypeAndModel:
-        g.garmentTypeAndModel.trim() || `${idx + 1}. Garment`,
+        g.garmentTypeAndModel.trim() || `${idx + 1}. బట్ట`,
       price: Number(g.price) || 0,
     }));
 
     const newOrder: OrderModel = {
-      id: `ord_${Date.now()}`,
+      id: pendingOrderIdRef.current ?? `ord_${Date.now()}`,
       phone: normalizedPhone,
       familyMemberId: selectedMemberId || `fam_${Date.now()}`,
       customerName: customerName.trim(),
       category,
       garments: sanitizedGarments,
-      createdAt: new Date().toISOString().split('T')[0],
+      createdAt: toLocalDateIso(),
       deadlineDate,
       status: 'pending',
       paidAmount: Number(paidAmount) || 0,
     };
+    pendingOrderIdRef.current = newOrder.id;
 
     try {
       await onSaveOrder(newOrder, relationLabel);
+      pendingOrderIdRef.current = null;
       await speakTelugu(`${customerName} గారి ఆర్డర్ సేవ్ చేయబడింది.`);
     } catch (err) {
-      setFormError(
-        err instanceof Error ? err.message : 'Unable to save the order.'
-      );
+      console.error('Unable to save order:', err);
+      setFormError('ఆర్డర్‌ను భద్రపరచలేకపోయాము. మళ్లీ ప్రయత్నించండి.');
+    } finally {
+      submitInProgressRef.current = false;
+      setIsSavingOrder(false);
     }
   };
 
@@ -301,11 +338,11 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
       <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-telugu text-lg font-bold text-[#141824]">
-            1. కస్టమర్ వివరాలు · Customer Lookup
+            1. కస్టమర్ వివరాలు
           </h2>
           {matchedCustomer && (
             <span className="text-xs font-bold text-emerald-700">
-              {matchedCustomer.familyMembers.length} profiles found
+              {matchedCustomer.familyMembers.length} కుటుంబ సభ్యులు
             </span>
           )}
         </div>
@@ -328,7 +365,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
             onChange={setCustomerName}
             teluguLabel="కస్టమర్ పేరు"
             englishLabel="Customer Name"
-            placeholder="ఉదా: లక్ష్మి (Lakshmi)"
+            placeholder="ఉదా: లక్ష్మి"
           />
         </div>
 
@@ -338,7 +375,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
             <div className="flex items-center gap-2 text-xs font-bold text-indigo-900">
               <Users className="h-4 w-4" />
               <span>
-                ఈ నంబర్‌పై ఉన్న కుటుంబ సభ్యులు · Family Profiles on {matchedCustomer.phone}
+                ఈ నంబర్‌పై ఉన్న కుటుంబ సభ్యులు · {matchedCustomer.phone}
               </span>
             </div>
             <div className="mt-2.5 flex flex-wrap gap-2">
@@ -370,7 +407,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
                 }`}
               >
                 <UserPlus className="h-4 w-4" />
-                <span>+ కొత్త వ్యక్తి (New Person)</span>
+                <span>+ కొత్త వ్యక్తి</span>
               </button>
             </div>
           </div>
@@ -379,7 +416,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
         {/* Order Category Toggle */}
         <div className="space-y-2 pt-1">
           <span className="block font-telugu text-sm font-bold text-[#141824]">
-            పని రకం · Order Category
+            పని రకం
           </span>
           <div className="grid grid-cols-2 gap-3">
             <button
@@ -391,7 +428,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
                   : 'border-slate-300 bg-slate-50 text-[#141824] hover:bg-slate-100'
               }`}
             >
-              కొత్త కుట్టు · New Stitching
+              కొత్త కుట్టు
             </button>
             <button
               type="button"
@@ -402,7 +439,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
                   : 'border-slate-300 bg-slate-50 text-[#141824] hover:bg-slate-100'
               }`}
             >
-              ఆల్టరేషన్ · Alteration
+              మార్పులు
             </button>
           </div>
 
@@ -435,8 +472,8 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
               value={deadlineSpoken}
               onChange={setDeadlineSpoken}
               onVoiceCompleted={handleParseDeadline}
-              teluguLabel="డెలివరీ ఎప్పుడు? (మాటతో చెప్పండి)"
-              englishLabel="Spoken Deadline (Gemini AI)"
+              teluguLabel="ఇవ్వాల్సిన తేదీ ఎప్పుడు? మాటతో చెప్పండి"
+              englishLabel="గడువు తేదీ"
               placeholder='ఉదా: "3 రోజుల్లో", "రేపు"'
               quickVoiceExamples={['రేపు', '3 రోజుల్లో', 'వచ్చే వారం']}
             />
@@ -449,7 +486,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
               >
                 {deadlineLoading
                   ? 'లెక్కిస్తోంది...'
-                  : 'AI తో తేదీ మార్చు (Convert Phrase)'}
+                  : 'చెప్పిన తేదీని గుర్తించు'}
               </button>
               {deadlineStatus && (
                 <span className="text-xs font-semibold text-indigo-800">
@@ -461,7 +498,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
 
           <div className="space-y-1.5">
             <label className="block font-telugu text-[15px] font-bold text-[#141824]">
-              ఖచ్చితమైన తేదీ · Exact Delivery Date
+              ఖచ్చితమైన గడువు తేదీ
             </label>
             <input
               type="date"
@@ -478,10 +515,10 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-telugu text-lg font-bold text-[#141824]">
-              2. బట్టల వివరాలు · Multi-Garment Builder
+              2. బట్టల వివరాలు
             </h2>
             <p className="text-xs text-slate-600">
-              Each garment is isolated in its own numbered card so measurements & designs never mix up.
+              ప్రతి బట్ట వివరాన్ని విడిగా నమోదు చేయండి.
             </p>
           </div>
         </div>
@@ -491,10 +528,10 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="font-telugu text-sm font-bold text-teal-950">
-                మాటతో కొత్త బట్ట జతచేయండి · Smart Voice Add (Gemini AI)
+                మాటతో కొత్త బట్ట జతచేయండి
               </p>
               <p className="text-xs text-teal-800">
-                Speak e.g. “ఇంకో డ్రెస్ అనార్కలీ మోడల్ 850 రూపాయలు” or “1 blouse boat neck 600, 2 saree fall pico 150”
+                ఉదాహరణ: “ఇంకో డ్రెస్ అనార్కలీ మోడల్ 850 రూపాయలు”
               </p>
             </div>
 
@@ -515,10 +552,10 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
               )}
               <span>
                 {smartListening
-                  ? 'ఆపండి (Stop)'
+                  ? 'ఆపండి'
                   : smartLoading
-                    ? 'AI విశ్లేషిస్తోంది...'
-                    : 'మాటతో జోడించు (Smart Voice Add)'}
+                    ? 'విశ్లేషిస్తోంది...'
+                    : 'మాటతో జోడించు'}
               </span>
             </button>
           </div>
@@ -538,7 +575,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
               className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-teal-900 px-4 text-xs font-bold text-white hover:bg-teal-950 disabled:opacity-50 whitespace-nowrap"
             >
               <Sparkles className="h-4 w-4" />
-              <span>AI తో కార్డు తయారుచేయి</span>
+              <span>వివరాలతో బట్టను జోడించు</span>
             </button>
           </div>
 
@@ -556,7 +593,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
                 }}
                 className="rounded-lg border border-teal-200 bg-white px-2.5 py-1 text-xs font-medium text-teal-900 hover:bg-teal-100/60"
               >
-                Try: “{sample}”
+                ఉదాహరణ: “{sample}”
               </button>
             ))}
           </div>
@@ -577,7 +614,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
             >
               <div className="flex items-center justify-between">
                 <h3 className="font-telugu text-base font-bold text-[#141824]">
-                  బట్ట #{idx + 1} · Garment #{idx + 1}
+                  బట్ట సంఖ్య {idx + 1}
                 </h3>
                 {garments.length > 1 && (
                   <button
@@ -586,7 +623,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
                       setGarments((prev) => prev.filter((_, i) => i !== idx))
                     }
                     className="flex h-10 w-10 items-center justify-center rounded-lg text-red-600 hover:bg-red-50"
-                    title="తొలగించు (Remove)"
+                    title="తొలగించు"
                   >
                     <Trash2 className="h-5 w-5" />
                   </button>
@@ -599,8 +636,8 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
                   updateGarment(idx, { garmentTypeAndModel: val })
                 }
                 teluguLabel="బట్ట రకం & మోడల్"
-                englishLabel="Garment Type & Design"
-                placeholder={`${idx + 1}. Blouse full sleeve / Anarkali`}
+                englishLabel="బట్ట రకం మరియు రూపం"
+                placeholder={`${idx + 1}. బ్లౌజు పూర్తి చేతులతో`}
               />
 
               {/* Measurement Mode Switch */}
@@ -616,7 +653,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
                       : 'text-slate-600 hover:text-[#141824]'
                   }`}
                 >
-                  కొలతలు (Measurements)
+                  కొలతలు
                 </button>
                 <button
                   type="button"
@@ -627,7 +664,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
                       : 'text-slate-600 hover:text-[#141824]'
                   }`}
                 >
-                  పాత బట్ట ఇచ్చారు (Sample)
+                  పాత బట్ట ఇచ్చారు
                 </button>
               </div>
 
@@ -635,7 +672,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
                 <div className="space-y-3 rounded-xl border border-dashed border-indigo-300 bg-indigo-50/40 p-4">
                   <label className="flex min-h-[52px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#1E3A8A] px-4 py-3 text-sm font-bold text-white hover:bg-[#172D6E]">
                     <Camera className="h-5 w-5" />
-                    <span>నమూనా బట్ట ఫోటో తీయండి · Snap Sample Photo</span>
+                    <span>నమూనా బట్ట ఫోటో తీయండి</span>
                     <input
                       type="file"
                       accept="image/*"
@@ -647,7 +684,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
                   {g.samplePhotoUrl && (
                     <img
                       src={g.samplePhotoUrl}
-                      alt="Sample garment"
+                      alt="నమూనా బట్ట"
                       referrerPolicy="no-referrer"
                       className="h-40 w-full rounded-xl object-cover border border-slate-200"
                     />
@@ -659,7 +696,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
                     value={g.measurements.chest}
                     onChange={(v) => updateMeasurement(idx, 'chest', v)}
                     teluguLabel="ఛాతీ"
-                    englishLabel="Chest"
+                    englishLabel="ఛాతీ"
                     placeholder="36"
                     inputMode="decimal"
                     mono
@@ -668,7 +705,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
                     value={g.measurements.waist}
                     onChange={(v) => updateMeasurement(idx, 'waist', v)}
                     teluguLabel="నడుము"
-                    englishLabel="Waist"
+                    englishLabel="నడుము"
                     placeholder="30"
                     inputMode="decimal"
                     mono
@@ -677,7 +714,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
                     value={g.measurements.length}
                     onChange={(v) => updateMeasurement(idx, 'length', v)}
                     teluguLabel="పొడవు"
-                    englishLabel="Length"
+                    englishLabel="పొడవు"
                     placeholder="14.5"
                     inputMode="decimal"
                     mono
@@ -685,8 +722,8 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
                   <VoiceTextField
                     value={g.measurements.sleeve}
                     onChange={(v) => updateMeasurement(idx, 'sleeve', v)}
-                    teluguLabel="చేతులు"
-                    englishLabel="Sleeve"
+                    teluguLabel="చేతి పొడవు"
+                    englishLabel="చేతి పొడవు"
                     placeholder="10"
                     inputMode="decimal"
                     mono
@@ -702,7 +739,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
                   })
                 }
                 teluguLabel="కుట్టు ధర (₹)"
-                englishLabel="Stitching / Alteration Price"
+                englishLabel="కుట్టు ధర"
                 placeholder="650"
                 inputMode="numeric"
                 mono
@@ -719,7 +756,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
           className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-white px-4 py-3 text-sm font-bold text-[#141824] hover:border-slate-400 hover:bg-slate-50"
         >
           <Plus className="h-5 w-5" />
-          <span>+ మరో బట్ట జోడించు · Add Another Garment</span>
+          <span>+ మరో బట్ట జోడించు</span>
         </button>
       </section>
 
@@ -729,8 +766,8 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
           <VoiceTextField
             value={paidAmount}
             onChange={(v) => setPaidAmount(v.replace(/[^\d.]/g, ''))}
-            teluguLabel="అడ్వాన్స్ చెల్లించింది (₹)"
-            englishLabel="Advance Paid"
+            teluguLabel="ముందస్తు చెల్లింపు (₹)"
+            englishLabel="ముందస్తు చెల్లింపు"
             placeholder="0"
             inputMode="numeric"
             mono
@@ -739,14 +776,14 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
           <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 flex items-center justify-between">
             <div>
               <p className="text-xs font-semibold text-slate-600">
-                మొత్తం బిల్లు · Total ({garments.length} items)
+                మొత్తం బిల్లు · {garments.length} బట్టలు
               </p>
               <p className="font-mono-num text-2xl font-bold text-[#141824]">
                 ₹{totalOrderPrice}
               </p>
             </div>
             <div className="text-right">
-              <p className="text-xs font-semibold text-slate-600">బాకీ · Balance</p>
+              <p className="text-xs font-semibold text-slate-600">బాకీ</p>
               <p className="font-mono-num text-lg font-bold text-amber-700">
                 ₹{Math.max(0, totalOrderPrice - (Number(paidAmount) || 0))}
               </p>
@@ -762,9 +799,10 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
 
         <button
           type="submit"
+          disabled={isSavingOrder}
           className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-xl bg-[#141824] px-6 py-3.5 text-base font-bold text-white hover:bg-slate-800 active:scale-[0.99] transition-all"
         >
-          <span>ఆర్డర్ సేవ్ చేయి · Save Order</span>
+          <span>{isSavingOrder ? 'భద్రపరుస్తున్నాము...' : 'ఆర్డర్ భద్రపరచండి'}</span>
         </button>
       </section>
     </form>

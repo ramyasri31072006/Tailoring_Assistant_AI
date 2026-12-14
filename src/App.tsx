@@ -13,7 +13,7 @@ import { Session, SupabaseClient } from '@supabase/supabase-js';
 import {
   CustomerModel,
   OrderModel,
-  getOrderTotalPrice,
+  toLocalDateIso,
 } from './types/tailor';
 import { PriorityDashboard } from './components/PriorityDashboard';
 import { OrderFormScreen } from './components/OrderFormScreen';
@@ -21,7 +21,7 @@ import { CustomerEditScreen } from './components/CustomerEditScreen';
 import { IncomeDashboard } from './components/IncomeDashboard';
 import { FlutterCodeModal } from './components/FlutterCodeModal';
 import { SupabaseAuthScreen } from './components/SupabaseAuthScreen';
-import { interpretVoiceCommand } from './services/agentApi';
+import { AgentApiError, interpretVoiceCommand } from './services/agentApi';
 import { supabaseClient } from './services/supabaseClient';
 import {
   loadTailorData,
@@ -59,9 +59,8 @@ export default function App() {
       })
       .catch((error: unknown) => {
         if (!active) return;
-        setAuthError(
-          error instanceof Error ? error.message : 'Unable to load session.'
-        );
+        console.error('Unable to load authentication session:', error);
+        setAuthError('ఖాతా వివరాలను తెచ్చుకోలేకపోయాము. మళ్లీ ప్రయత్నించండి.');
         setAuthLoading(false);
       });
 
@@ -82,15 +81,13 @@ export default function App() {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#F8F7F4] p-6">
         <p className="max-w-lg rounded-xl border border-amber-300 bg-amber-50 p-5 text-sm text-amber-950">
-          Supabase is not configured. Set VITE_SUPABASE_URL and
-          VITE_SUPABASE_ANON_KEY in the local environment, then restart the
-          server.
+          సేవా అనుసంధానం సిద్ధంగా లేదు. స్థానిక అమరికల్లో అవసరమైన వివరాలు జోడించి సేవను మళ్లీ ప్రారంభించండి.
         </p>
       </main>
     );
   }
   if (authLoading) {
-    return <p className="p-8 text-center">Connecting to Supabase...</p>;
+    return <p className="p-8 text-center">సేవతో అనుసంధానమవుతున్నాము...</p>;
   }
   if (authError) {
     return (
@@ -138,7 +135,10 @@ function TailorAssistantApp({
 
   const handleSignOut = async () => {
     const { error } = await client.auth.signOut();
-    if (error) setGlobalVoiceStatus(error.message);
+    if (error) {
+      console.error('Unable to sign out:', error);
+      setGlobalVoiceStatus('ఖాతా నుంచి నిష్క్రమించలేకపోయాము.');
+    }
   };
 
   useEffect(() => {
@@ -153,9 +153,8 @@ function TailorAssistantApp({
       })
       .catch((error: unknown) => {
         if (!active) return;
-        setDataError(
-          error instanceof Error ? error.message : 'Unable to load shop data.'
-        );
+        console.error('Unable to load shop data:', error);
+        setDataError('దుకాణ వివరాలను తెచ్చుకోలేకపోయాము.');
       })
       .finally(() => {
         if (active) setDataLoading(false);
@@ -166,18 +165,36 @@ function TailorAssistantApp({
   }, [client, userId, reloadToken]);
 
   const handleCompleteOrder = async (orderId: string) => {
-    const todayIso = new Date().toISOString().split('T')[0];
+    const todayIso = toLocalDateIso();
     const existing = orders.find((order) => order.id === orderId);
-    if (!existing) throw new Error('The selected order no longer exists.');
+    if (!existing) throw new Error('ఎంచుకున్న ఆర్డర్ కనుగొనబడలేదు.');
     const completed: OrderModel = {
       ...existing,
       status: 'completed',
       completedAt: todayIso,
-      paidAmount: getOrderTotalPrice(existing),
     };
     await saveOrder(client, userId, completed);
     setOrders((previous) =>
       previous.map((order) => (order.id === orderId ? completed : order))
+    );
+  };
+
+  const handlePickupOrder = async (orderId: string) => {
+    const existing = orders.find((order) => order.id === orderId);
+    if (!existing) throw new Error('ఎంచుకున్న ఆర్డర్ కనుగొనబడలేదు.');
+    if (existing.status !== 'completed') {
+      throw new Error('కుట్టడం పూర్తయిన ఆర్డర్లనే తీసుకెళ్లినట్లు నమోదు చేయవచ్చు.');
+    }
+    if (existing.pickedUpAt) {
+      throw new Error('ఈ ఆర్డర్ ఇప్పటికే తీసుకెళ్లినట్లు నమోదు చేయబడింది.');
+    }
+    const pickedUp: OrderModel = {
+      ...existing,
+      pickedUpAt: toLocalDateIso(),
+    };
+    await saveOrder(client, userId, pickedUp);
+    setOrders((previous) =>
+      previous.map((order) => (order.id === orderId ? pickedUp : order))
     );
   };
 
@@ -210,7 +227,10 @@ function TailorAssistantApp({
     };
 
     await saveOrderAndCustomer(client, userId, order, customer);
-    setOrders((previous) => [order, ...previous]);
+    setOrders((previous) => [
+      order,
+      ...previous.filter((item) => item.id !== order.id),
+    ]);
     setCustomers((previous) => {
       const withoutCurrent = previous.filter((item) => item.phone !== customer.phone);
       return [customer, ...withoutCurrent];
@@ -230,7 +250,7 @@ function TailorAssistantApp({
 
   const executeGlobalVoiceCommand = async (spokenText: string) => {
     if (!spokenText.trim()) return;
-    setGlobalVoiceStatus(`“${spokenText}” — AI విశ్లేషిస్తోంది...`);
+    setGlobalVoiceStatus(`“${spokenText}” — అర్థం చేసుకుంటున్నాము...`);
     try {
       const pending = orders.filter((o) => o.status === 'pending');
       const result = await interpretVoiceCommand(spokenText, pending);
@@ -256,8 +276,11 @@ function TailorAssistantApp({
         await speakTelugu(result.teluguConfirmation);
       }
     } catch (err) {
+      console.error('Unable to process voice command:', err);
       setGlobalVoiceStatus(
-        err instanceof Error ? err.message : 'Unable to process voice command.'
+        err instanceof AgentApiError && err.status === 429
+          ? 'కృత్రిమ మేధ సేవ పరిమితి పూర్తయింది. కొంతసేపటి తర్వాత మళ్లీ ప్రయత్నించండి.'
+          : 'మాటల ఆదేశాన్ని అమలు చేయలేకపోయాము.'
       );
     }
   };
@@ -270,27 +293,33 @@ function TailorAssistantApp({
     }
 
     setGlobalListening(true);
-    setGlobalVoiceStatus('వినబడుతోంది... ("పూర్తయింది", "కొత్త ఆర్డర్", "ఆదాయం చెప్పు")');
+    setGlobalVoiceStatus('వినబడుతోంది... ఉదాహరణకు: "పూర్తయింది", "కొత్త ఆర్డర్", "ఆదాయం చెప్పు"');
     let latest = '';
+    let processed = false;
+    const processOnce = (text: string) => {
+      if (processed || !text.trim()) return;
+      processed = true;
+      setGlobalListening(false);
+      void executeGlobalVoiceCommand(text);
+    };
 
     globalStopRef.current = startTeluguVoiceRecognition({
       onTranscript: (text, isFinal) => {
         latest = text;
         setGlobalVoiceStatus(`“${text}”`);
         if (isFinal) {
-          setGlobalListening(false);
-          executeGlobalVoiceCommand(text);
+          processOnce(text);
         }
       },
       onError: (msg) => {
-        setGlobalVoiceStatus(msg);
+        processed = true;
+        console.error('Voice recognition error:', msg);
+        setGlobalVoiceStatus('మాటలను వినలేకపోయాము. మళ్లీ ప్రయత్నించండి.');
         setGlobalListening(false);
       },
       onEnd: () => {
         setGlobalListening(false);
-        if (latest.trim()) {
-          executeGlobalVoiceCommand(latest);
-        }
+        processOnce(latest);
       },
     });
   };
@@ -298,49 +327,44 @@ function TailorAssistantApp({
   const navItems: Array<{
     id: TabId;
     telugu: string;
-    english: string;
     icon: React.ReactNode;
   }> = [
     {
       id: 'dashboard',
       telugu: 'ప్రాధాన్యత',
-      english: 'Priority',
       icon: <LayoutDashboard className="h-5 w-5" />,
     },
     {
       id: 'new_order',
       telugu: 'కొత్త ఆర్డర్',
-      english: 'New Order',
       icon: <PlusCircle className="h-5 w-5" />,
     },
     {
       id: 'customers',
       telugu: 'కస్టమర్లు',
-      english: 'Customers',
       icon: <Users className="h-5 w-5" />,
     },
     {
       id: 'income',
       telugu: 'ఆదాయం',
-      english: 'Income',
       icon: <IndianRupee className="h-5 w-5" />,
     },
   ];
 
   if (dataLoading) {
-    return <p className="p-8 text-center">Loading your shop data...</p>;
+    return     <p className="p-8 text-center">దుకాణ వివరాలు తెస్తున్నాము...</p>;
   }
   if (dataError) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#F8F7F4] p-6">
         <div className="max-w-lg space-y-3 rounded-xl border border-red-300 bg-red-50 p-5 text-sm text-red-900">
-          <p role="alert">Could not load your shop data: {dataError}</p>
+          <p role="alert">దుకాణ వివరాలను తెచ్చుకోలేకపోయాము: {dataError}</p>
           <button
             type="button"
             onClick={() => setReloadToken((token) => token + 1)}
             className="rounded-lg bg-red-800 px-3 py-2 font-bold text-white"
           >
-            Retry
+            మళ్లీ ప్రయత్నించండి
           </button>
         </div>
       </main>
@@ -349,7 +373,7 @@ function TailorAssistantApp({
 
   return (
     <div className="min-h-screen bg-[#F8F7F4] text-[#141824] pb-24 md:pb-12">
-      {/* Three-Zone Top Bar */}
+      {/* ఎగువ పట్టీ */}
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-8 px-4 sm:px-6">
           <a
@@ -377,7 +401,7 @@ function TailorAssistantApp({
                       : 'border-transparent text-slate-600 hover:text-[#141824]'
                   }`}
                 >
-                  {item.telugu} · {item.english}
+                  {item.telugu}
                 </button>
               );
             })}
@@ -390,7 +414,7 @@ function TailorAssistantApp({
               className="mr-2 flex min-h-[40px] items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100"
             >
               <LogOut className="h-4 w-4" />
-              <span>Sign out</span>
+              <span>నిష్క్రమించండి</span>
             </button>
             <button
               type="button"
@@ -398,13 +422,13 @@ function TailorAssistantApp({
               className="flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-bold text-[#141824] hover:bg-slate-50 whitespace-nowrap shrink-0"
             >
               <Code2 className="h-4 w-4 text-[#1E3A8A]" />
-              <span>Flutter Code</span>
+              <span>మొబైల్ అనువర్తన మూల సంకేతం</span>
             </button>
           </div>
         </div>
       </header>
 
-      {/* Main Content Container */}
+      {/* ప్రధాన భాగం */}
       <main className="mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-7">
         {globalVoiceStatus && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-950">
@@ -414,7 +438,7 @@ function TailorAssistantApp({
               onClick={() => setGlobalVoiceStatus(null)}
               className="text-xs font-bold text-indigo-700 hover:underline"
             >
-              మూసివేయి (Dismiss)
+              మూసివేయి
             </button>
           </div>
         )}
@@ -423,6 +447,7 @@ function TailorAssistantApp({
           <PriorityDashboard
             orders={orders}
             onCompleteOrder={handleCompleteOrder}
+            onPickupOrder={handlePickupOrder}
             briefingTriggerRef={briefingTriggerRef}
           />
         )}
@@ -450,7 +475,7 @@ function TailorAssistantApp({
         )}
       </main>
 
-      {/* Global Voice Assistant Action Button */}
+      {/* మాటల సహాయక బటన్ */}
       <div className="fixed bottom-20 right-4 z-30 md:bottom-6 md:right-6">
         <button
           type="button"
@@ -467,14 +492,14 @@ function TailorAssistantApp({
             <Mic className="h-5 w-5" />
           )}
           <span className="whitespace-nowrap">
-            {globalListening ? 'వినబడుతోంది...' : 'మాట్లాడండి (Voice)'}
+            {globalListening ? 'వినబడుతోంది...' : 'మాట్లాడండి'}
           </span>
         </button>
       </div>
 
-      {/* Mobile Bottom Navigation Bar */}
+      {/* దిగువ నావిగేషన్ */}
       <nav
-        aria-label="Mobile bottom navigation"
+        aria-label="క్రింది నావిగేషన్"
         className="fixed bottom-0 left-0 right-0 z-40 grid h-16 grid-cols-4 items-center border-t border-slate-200 bg-white/95 backdrop-blur-md md:hidden"
       >
         {navItems.map((item) => {

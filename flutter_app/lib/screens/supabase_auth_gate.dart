@@ -53,6 +53,7 @@ class _SupabaseAuthGateState extends State<SupabaseAuthGate> {
       future: _serviceFuture,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
+          debugPrint('Unable to load shop data: ${snapshot.error}');
           return Scaffold(
             body: Center(
               child: Padding(
@@ -60,13 +61,13 @@ class _SupabaseAuthGateState extends State<SupabaseAuthGate> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('Could not load shop data: ${snapshot.error}'),
+                    const Text('దుకాణ వివరాలను తెచ్చుకోలేకపోయాము.'),
                     const SizedBox(height: 12),
                     FilledButton(
                       onPressed: () => setState(
                         () => _serviceFuture = _loadService(_user!.id),
                       ),
-                      child: const Text('Retry'),
+                      child: const Text('మళ్లీ ప్రయత్నించండి'),
                     ),
                   ],
                 ),
@@ -125,7 +126,7 @@ class _SupabaseAuthScreenState extends State<_SupabaseAuthScreen> {
         );
         if (response.session == null && mounted) {
           setState(() {
-            _message = 'Check your email to confirm your account, then sign in.';
+            _message = 'మీ ఖాతాను నిర్ధారించడానికి వచ్చిన సందేశాన్ని చూడండి. ఆ తర్వాత ప్రవేశించండి.';
           });
         }
       } else {
@@ -135,16 +136,18 @@ class _SupabaseAuthScreenState extends State<_SupabaseAuthScreen> {
         );
       }
     } on AuthException catch (error) {
+      debugPrint('Unable to authenticate: $error');
       if (mounted) {
         setState(() {
-          _message = error.message;
+          _message = 'ఖాతా వివరాలను ధృవీకరించలేకపోయాము. మళ్లీ ప్రయత్నించండి.';
           _isError = true;
         });
       }
     } catch (error) {
+      debugPrint('Unexpected authentication error: $error');
       if (mounted) {
         setState(() {
-          _message = error.toString();
+          _message = 'ఖాతా వివరాలను ధృవీకరించలేకపోయాము. మళ్లీ ప్రయత్నించండి.';
           _isError = true;
         });
       }
@@ -174,8 +177,8 @@ class _SupabaseAuthScreenState extends State<_SupabaseAuthScreen> {
                   const SizedBox(height: 8),
                   Text(
                     _isSignUp
-                        ? 'Create an account for your shop.'
-                        : 'Sign in to access your shop data.',
+                        ? 'మీ దుకాణం కోసం కొత్త ఖాతాను సృష్టించండి.'
+                        : 'మీ దుకాణ వివరాలను చూడటానికి ప్రవేశించండి.',
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 24),
@@ -184,12 +187,12 @@ class _SupabaseAuthScreenState extends State<_SupabaseAuthScreen> {
                     keyboardType: TextInputType.emailAddress,
                     autofillHints: const [AutofillHints.email],
                     decoration: const InputDecoration(
-                      labelText: 'Email',
+                      labelText: 'ఈమెయిల్ చిరునామా',
                       border: OutlineInputBorder(),
                     ),
                     validator: (value) => value == null ||
                             !value.trim().contains('@')
-                        ? 'Enter a valid email address.'
+                        ? 'సరైన ఈమెయిల్ చిరునామా నమోదు చేయండి.'
                         : null,
                   ),
                   const SizedBox(height: 12),
@@ -202,11 +205,11 @@ class _SupabaseAuthScreenState extends State<_SupabaseAuthScreen> {
                           : AutofillHints.password,
                     ],
                     decoration: const InputDecoration(
-                      labelText: 'Password',
+                      labelText: 'రహస్య సంకేతం',
                       border: OutlineInputBorder(),
                     ),
                     validator: (value) => value == null || value.length < 6
-                        ? 'Use at least 6 characters.'
+                        ? 'కనీసం ఆరు అక్షరాలు నమోదు చేయండి.'
                         : null,
                   ),
                   if (_message != null) ...[
@@ -223,10 +226,10 @@ class _SupabaseAuthScreenState extends State<_SupabaseAuthScreen> {
                     onPressed: _busy ? null : _submit,
                     child: Text(
                       _busy
-                          ? 'Please wait...'
+                          ? 'దయచేసి వేచి ఉండండి...'
                           : _isSignUp
-                              ? 'Create account'
-                              : 'Sign in',
+                              ? 'ఖాతా సృష్టించండి'
+                              : 'ప్రవేశించండి',
                     ),
                   ),
                   TextButton(
@@ -239,8 +242,8 @@ class _SupabaseAuthScreenState extends State<_SupabaseAuthScreen> {
                             }),
                     child: Text(
                       _isSignUp
-                          ? 'Already registered? Sign in'
-                          : 'New to the app? Create an account',
+                          ? 'ఇప్పటికే ఖాతా ఉందా? ప్రవేశించండి'
+                          : 'కొత్తవారా? ఖాతా సృష్టించండి',
                     ),
                   ),
                 ],

@@ -61,7 +61,7 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
               VoiceTextField(
                 controller: modelCtrl,
                 teluguLabel: 'మోడల్',
-                englishLabel: 'Model',
+                englishLabel: 'మోడల్',
                 voiceService: widget.voiceService,
               ),
               const SizedBox(height: 12),
@@ -71,7 +71,7 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
                     child: VoiceTextField(
                       controller: chestCtrl,
                       teluguLabel: 'ఛాతీ',
-                      englishLabel: 'Chest',
+                      englishLabel: 'ఛాతీ',
                       voiceService: widget.voiceService,
                     ),
                   ),
@@ -80,7 +80,7 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
                     child: VoiceTextField(
                       controller: waistCtrl,
                       teluguLabel: 'నడుము',
-                      englishLabel: 'Waist',
+                      englishLabel: 'నడుము',
                       voiceService: widget.voiceService,
                     ),
                   ),
@@ -93,7 +93,7 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
                     child: VoiceTextField(
                       controller: lengthCtrl,
                       teluguLabel: 'పొడవు',
-                      englishLabel: 'Length',
+                      englishLabel: 'పొడవు',
                       voiceService: widget.voiceService,
                     ),
                   ),
@@ -102,7 +102,7 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
                     child: VoiceTextField(
                       controller: sleeveCtrl,
                       teluguLabel: 'చేతులు',
-                      englishLabel: 'Sleeve',
+                      englishLabel: 'చేతి పొడవు',
                       voiceService: widget.voiceService,
                     ),
                   ),
@@ -137,14 +137,15 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
                       );
                       if (ctx.mounted) Navigator.pop(ctx);
                     } catch (error) {
+                      debugPrint('Unable to save customer changes: $error');
                       if (ctx.mounted) {
                         ScaffoldMessenger.of(ctx).showSnackBar(
-                          SnackBar(content: Text('Could not save changes: $error')),
+                          const SnackBar(content: Text('మార్పులను భద్రపరచలేకపోయాము.')),
                         );
                       }
                     }
                   },
-                  child: const Text('సేవ్ చేయి · Save Changes'),
+                  child: const Text('మార్పులను భద్రపరచండి'),
                 ),
               ),
             ],
@@ -168,7 +169,7 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
             VoiceTextField(
               controller: _searchCtrl,
               teluguLabel: 'కస్టమర్ వెతకండి',
-              englishLabel: 'Speak Name or Phone',
+              englishLabel: 'పేరు లేదా ఫోన్ నంబర్ చెప్పండి',
               hintText: 'లక్ష్మి లేదా 98480...',
               voiceService: widget.voiceService,
               onChanged: (_) => setState(() {}),
@@ -212,7 +213,7 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
                                         contentPadding: EdgeInsets.zero,
                                         title: Text(g.garmentTypeAndModel),
                                         subtitle: Text(
-                                          'Chest: ${g.measurements.chest} | Waist: ${g.measurements.waist} | Len: ${g.measurements.length} | Slv: ${g.measurements.sleeve}',
+                                          'ఛాతీ: ${g.measurements.chest} | నడుము: ${g.measurements.waist} | పొడవు: ${g.measurements.length} | చేతి పొడవు: ${g.measurements.sleeve}',
                                         ),
                                         trailing: IconButton(
                                           icon: const Icon(Icons.edit_rounded),

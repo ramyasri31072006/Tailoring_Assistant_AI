@@ -25,6 +25,39 @@ class ParsedGarmentsResult {
 
 class GeminiAgentService {
   static const String _apiKey = String.fromEnvironment('GEMINI_API_KEY');
+  static const Map<String, int> _teluguNumbers = {
+    'ఒకటి': 1,
+    'ఒక': 1,
+    'రెండు': 2,
+    'మూడు': 3,
+    'నాలుగు': 4,
+    'ఐదు': 5,
+    'అయిదు': 5,
+    'ఆరు': 6,
+    'ఏడు': 7,
+    'ఎనిమిది': 8,
+    'తొమ్మిది': 9,
+    'పది': 10,
+    'పదకొండు': 11,
+    'పన్నెండు': 12,
+    'పదమూడు': 13,
+    'పద్నాలుగు': 14,
+    'పదిహేను': 15,
+    'పదహారు': 16,
+    'పదిహేడు': 17,
+    'పద్దెనిమిది': 18,
+    'పద్ధెనిమిది': 18,
+    'పంతొమ్మిది': 19,
+    'ఇరవై': 20,
+    'ముప్పై': 30,
+    'నలభై': 40,
+    'యాభై': 50,
+    'అరవై': 60,
+    'డెబ్బై': 70,
+    'ఎనభై': 80,
+    'తొంభై': 90,
+    'వంద': 100,
+  };
   late final GenerativeModel _model;
 
   GeminiAgentService() {
@@ -39,19 +72,79 @@ class GeminiAgentService {
 
   bool get isConfigured => _apiKey.isNotEmpty;
 
+  DateTime? _parseRelativeDeadlineLocally(String spokenText, DateTime now) {
+    final normalized = spokenText
+        .toLowerCase()
+        .replaceAllMapped(
+          RegExp(r'[౦-౯]'),
+          (match) => String.fromCharCode(
+            match.group(0)!.runes.first - '౦'.runes.first + '0'.codeUnitAt(0),
+          ),
+        )
+        .replaceAll(RegExp(r'[.,!?]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (normalized.isEmpty) return null;
+
+    int? days;
+    if (RegExp(r'ఎల్లుండి|మరునాడు|day after tomorrow').hasMatch(normalized)) {
+      days = 2;
+    } else if (RegExp(r'రేపు|రేపటికి|tomorrow').hasMatch(normalized)) {
+      days = 1;
+    } else if (RegExp(r'ఈ రోజు|ఈరోజు|today').hasMatch(normalized)) {
+      days = 0;
+    } else if (RegExp(r'వచ్చే వారం|తర్వాతి వారం|next week')
+        .hasMatch(normalized)) {
+      days = 7;
+    } else {
+      final unit = RegExp(
+        r'రోజు(?:లు|ల్లో|లకు)?|రోజుల|వారం(?:లు|ల్లో|లకు|లో|కి)?|వారాల|\bdays?\b|\bweeks?\b',
+      ).firstMatch(normalized);
+      if (unit != null) {
+        final prefix = normalized.substring(0, unit.start);
+        final digitMatch = RegExp(r'\d+').firstMatch(prefix);
+        int? count = digitMatch == null
+            ? null
+            : int.tryParse(digitMatch.group(0)!);
+        if (count == null) {
+          final tokens = prefix.split(RegExp(r'\s+'));
+          var total = 0;
+          var found = false;
+          for (final token in tokens) {
+            final value = _teluguNumbers[token];
+            if (value == null) continue;
+            total += value;
+            found = true;
+          }
+          if (found) count = total;
+        }
+        if (count != null) {
+          days = count *
+              (RegExp(r'వారం|వారాల|weeks?').hasMatch(unit.group(0)!) ? 7 : 1);
+        }
+      }
+    }
+
+    if (days == null || days < 0 || days > 3650) return null;
+    return DateTime(now.year, now.month, now.day + days);
+  }
+
   /// Converts spoken Telugu/English deadline phrases ("3 రోజుల్లో", "రేపు") into exact DateTime.
   Future<ParsedDeadlineResult> parseSpokenDeadline(String spokenText) async {
     final now = DateTime.now();
-    if (!isConfigured) {
-      // Safe offline fallback when API key is not passed via --dart-define
-      final match = RegExp(r'\d+').firstMatch(spokenText);
-      final days = match != null
-          ? int.tryParse(match.group(0)!) ?? 3
-          : (spokenText.contains('రేపు') ? 1 : 3);
-      final target = DateTime(now.year, now.month, now.day + days);
+    final localDeadline = _parseRelativeDeadlineLocally(spokenText, now);
+    if (localDeadline != null) {
+      final formattedDate =
+          '${localDeadline.day.toString().padLeft(2, '0')}/${localDeadline.month.toString().padLeft(2, '0')}/${localDeadline.year}';
       return ParsedDeadlineResult(
-        deadlineDate: target,
-        teluguConfirmation: '$days రోజుల్లో డెలివరీ సెట్ చేయబడింది.',
+        deadlineDate: localDeadline,
+        teluguConfirmation: 'గడువు తేదీ $formattedDateగా సెట్ చేయబడింది.',
+      );
+    }
+
+    if (!isConfigured) {
+      throw const FormatException(
+        'గడువు తేదీని గుర్తించలేకపోయాము. ఉదాహరణకు “ఐదు రోజులు” లేదా “రేపు” అని చెప్పండి.',
       );
     }
 
@@ -63,8 +156,10 @@ Return JSON: {"deadlineIso": "YYYY-MM-DD", "teluguConfirmation": "..."}
 
     final response = await _model.generateContent([Content.text(prompt)]);
     final map = jsonDecode(response.text ?? '{}') as Map<String, dynamic>;
-    final date = DateTime.tryParse((map['deadlineIso'] ?? '').toString()) ??
-        now.add(const Duration(days: 3));
+    final date = DateTime.tryParse((map['deadlineIso'] ?? '').toString());
+    if (date == null) {
+      throw const FormatException('గడువు తేదీని గుర్తించలేకపోయాము.');
+    }
     return ParsedDeadlineResult(
       deadlineDate: date,
       teluguConfirmation:
@@ -90,6 +185,7 @@ Return JSON: {"deadlineIso": "YYYY-MM-DD", "teluguConfirmation": "..."}
     final prompt = '''
 You are a Telugu Tailor Shop Assistant.
 Convert this spoken Telugu/English command into structured garments JSON: "$spokenText"
+Write garment names, alteration descriptions, and the reply in Telugu script only. Do not include English words.
 Return JSON:
 {
   "garments": [
@@ -166,7 +262,7 @@ Return JSON:
         .toList();
 
     final prompt = '''
-Generate a warm 2-sentence morning briefing in Telugu script for a tailor.
+Generate a warm 2-sentence morning briefing in Telugu script only for a tailor. Do not include English words.
 Pending urgent orders: ${jsonEncode(summaryPayload)}
 Return JSON: {"teluguSpeech": "..."}
 ''';

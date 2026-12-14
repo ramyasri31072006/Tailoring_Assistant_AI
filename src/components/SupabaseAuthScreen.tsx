@@ -29,13 +29,41 @@ export const SupabaseAuthScreen: React.FC<SupabaseAuthScreenProps> = ({
         const { data, error } = await client.auth.signUp({ email, password });
         if (error) throw error;
         if (!data.session) {
-          setMessage('Check your email to confirm your account, then sign in.');
+          setMessage('మీ ఖాతాను నిర్ధారించడానికి వచ్చిన సందేశాన్ని చూడండి. ఆ తర్వాత ప్రవేశించండి.');
         }
       }
     } catch (error) {
-      setMessage(
-        error instanceof Error ? error.message : 'Authentication failed.'
-      );
+      console.error('Authentication failed:', error);
+      const detail =
+        error && typeof error === 'object' && 'message' in error
+          ? String(error.message)
+          : '';
+      const code =
+        error && typeof error === 'object' && 'code' in error
+          ? String(error.code)
+          : '';
+
+      if (
+        code === 'invalid_credentials' ||
+        /invalid login credentials/i.test(detail)
+      ) {
+        setMessage(
+          'ఈమెయిల్ లేదా రహస్య సంకేతం సరిగా లేదు. ఖాతా సృష్టించకపోతే "కొత్త ఖాతా సృష్టించండి"ను ఎంచుకుని నమోదు చేయండి.'
+        );
+      } else if (
+        code === 'email_not_confirmed' ||
+        /email not confirmed/i.test(detail)
+      ) {
+        setMessage(
+          'ఈమెయిల్ నిర్ధారణ పూర్తి కాలేదు. మీ ఇన్‌బాక్స్‌లో వచ్చిన లింక్‌ను తెరిచి, తర్వాత ప్రవేశించండి.'
+        );
+      } else if (/email address.*invalid/i.test(detail)) {
+        setMessage('దయచేసి సరైన ఈమెయిల్ చిరునామాను నమోదు చేయండి.');
+      } else if (/signup.*disabled/i.test(detail)) {
+        setMessage('కొత్త ఖాతా నమోదు నిలిపివేయబడింది.');
+      } else {
+        setMessage(detail || 'ఖాతా వివరాలను ధృవీకరించలేకపోయాము. మళ్లీ ప్రయత్నించండి.');
+      }
     } finally {
       setBusy(false);
     }
@@ -53,12 +81,12 @@ export const SupabaseAuthScreen: React.FC<SupabaseAuthScreenProps> = ({
           </h1>
           <p className="mt-1 text-sm text-slate-600">
             {mode === 'sign_in'
-              ? 'Sign in to access your shop data.'
-              : 'Create an account for your shop.'}
+              ? 'మీ దుకాణ వివరాలను చూడటానికి ప్రవేశించండి.'
+              : 'మీ దుకాణం కోసం కొత్త ఖాతాను సృష్టించండి.'}
           </p>
         </div>
         <label className="block space-y-1.5 text-sm font-semibold text-slate-700">
-          Email
+          ఈమెయిల్ చిరునామా
           <input
             type="email"
             autoComplete="email"
@@ -69,7 +97,7 @@ export const SupabaseAuthScreen: React.FC<SupabaseAuthScreenProps> = ({
           />
         </label>
         <label className="block space-y-1.5 text-sm font-semibold text-slate-700">
-          Password
+          రహస్య సంకేతం
           <input
             type="password"
             autoComplete={
@@ -93,10 +121,10 @@ export const SupabaseAuthScreen: React.FC<SupabaseAuthScreenProps> = ({
           className="min-h-12 w-full rounded-xl bg-[#1E3A8A] px-4 font-bold text-white disabled:opacity-60"
         >
           {busy
-            ? 'Please wait...'
+            ? 'దయచేసి వేచి ఉండండి...'
             : mode === 'sign_in'
-              ? 'Sign in'
-              : 'Create account'}
+              ? 'ప్రవేశించండి'
+              : 'ఖాతా సృష్టించండి'}
         </button>
         <button
           type="button"
@@ -107,8 +135,8 @@ export const SupabaseAuthScreen: React.FC<SupabaseAuthScreenProps> = ({
           className="w-full text-sm font-semibold text-[#1E3A8A] hover:underline"
         >
           {mode === 'sign_in'
-            ? 'New to the app? Create an account'
-            : 'Already registered? Sign in'}
+            ? 'కొత్తవారా? ఖాతా సృష్టించండి'
+            : 'ఇప్పటికే ఖాతా ఉందా? ప్రవేశించండి'}
         </button>
       </form>
     </main>

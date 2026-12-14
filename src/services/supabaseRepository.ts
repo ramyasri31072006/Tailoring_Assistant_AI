@@ -38,7 +38,7 @@ function normalizeFamilyMember(
 }
 
 function orderToRow(order: OrderModel, ownerId: string) {
-  return {
+  const row = {
     owner_id: ownerId,
     id: order.id,
     phone: order.phone,
@@ -52,6 +52,9 @@ function orderToRow(order: OrderModel, ownerId: string) {
     status: order.status,
     paid_amount: order.paidAmount,
   };
+  return order.pickedUpAt
+    ? { ...row, picked_up_at: order.pickedUpAt }
+    : row;
 }
 
 function rowToOrder(row: Record<string, unknown>): OrderModel {
@@ -65,6 +68,7 @@ function rowToOrder(row: Record<string, unknown>): OrderModel {
     createdAt: String(row.created_at),
     deadlineDate: String(row.deadline_date),
     completedAt: row.completed_at ? String(row.completed_at) : undefined,
+    pickedUpAt: row.picked_up_at ? String(row.picked_up_at) : undefined,
     status: row.status === 'completed' ? 'completed' : 'pending',
     paidAmount: Number(row.paid_amount) || 0,
   };

@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import express from 'express';
+import express, { Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
@@ -9,6 +9,25 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
+
+function reportAgentError(
+  res: Response,
+  error: unknown,
+  context: string,
+  fallbackMessage: string
+) {
+  console.error(`${context}:`, error);
+  const detail = error instanceof Error ? error.message : String(error);
+  if (/RESOURCE_EXHAUSTED|\b429\b/i.test(detail)) {
+    return res.status(429).json({
+      error: 'The AI request limit has been reached. Please try again later.',
+    });
+  }
+  if (/GEMINI_API_KEY is not configured/i.test(detail)) {
+    return res.status(503).json({ error: 'The AI service is not configured.' });
+  }
+  return res.status(500).json({ error: fallbackMessage });
+}
 
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -89,9 +108,12 @@ Convert the spoken phrase (e.g., "3 రోజుల్లో", "రేపు", "
       const parsed = JSON.parse((response.text ?? '{}').trim());
       return res.json(parsed);
     } catch (error) {
-      console.error('parse-deadline error:', error);
-      const message = error instanceof Error ? error.message : 'Failed to parse deadline.';
-      return res.status(500).json({ error: message });
+      return reportAgentError(
+        res,
+        error,
+        'parse-deadline error',
+        'Failed to parse deadline.'
+      );
     }
   });
 
@@ -115,6 +137,7 @@ Default order category if not clear: ${defaultCategory || 'new_stitching'}.
 Spoken command from tailor: "${spokenText}"
 
 Split the input into one or more separate garment items if multiple garments are mentioned (for example "1 blouse boat neck 650, 2 dress anarkali 900" or "ఇంకో డ్రెస్ అనార్కలీ మోడల్ 850 రూపాయలు").
+Write all returned garment names and Telugu replies in Telugu script only, without English words.
 Detect if the customer gave a sample garment ("పాత బట్ట ఇచ్చారు" / "sample given" / "old dress").
 Extract any spoken measurements (chest, waist, length, sleeve in inches).
 Extract price in INR if mentioned (0 if not mentioned).
@@ -133,7 +156,7 @@ Identify alteration type if it is an alteration (Zip Change, Tightening, Fall & 
                     garmentTypeAndModel: {
                       type: Type.STRING,
                       description:
-                        'Concise bilingual or clear garment & design model name, e.g., "Anarkali Dress (అనార్కలీ డ్రెస్)" or "Boat Neck Blouse".',
+                          'Garment and design name written only in Telugu script.',
                     },
                     category: {
                       type: Type.STRING,
@@ -184,9 +207,12 @@ Identify alteration type if it is an alteration (Zip Change, Tightening, Fall & 
       const parsed = JSON.parse((response.text ?? '{}').trim());
       return res.json(parsed);
     } catch (error) {
-      console.error('parse-garment error:', error);
-      const message = error instanceof Error ? error.message : 'Failed to parse garment voice input.';
-      return res.status(500).json({ error: message });
+      return reportAgentError(
+        res,
+        error,
+        'parse-garment error',
+        'Failed to parse garment voice input.'
+      );
     }
   });
 
@@ -238,9 +264,12 @@ Keep the Telugu script concise (2-4 short sentences), easy to understand aloud, 
       const parsed = JSON.parse((response.text ?? '{}').trim());
       return res.json(parsed);
     } catch (error) {
-      console.error('morning-briefing error:', error);
-      const message = error instanceof Error ? error.message : 'Failed to generate morning briefing.';
-      return res.status(500).json({ error: message });
+      return reportAgentError(
+        res,
+        error,
+        'morning-briefing error',
+        'Failed to generate morning briefing.'
+      );
     }
   });
 
@@ -311,9 +340,12 @@ Determine the tailor's intent:
       const parsed = JSON.parse((response.text ?? '{}').trim());
       return res.json(parsed);
     } catch (error) {
-      console.error('voice-command error:', error);
-      const message = error instanceof Error ? error.message : 'Failed to interpret voice command.';
-      return res.status(500).json({ error: message });
+      return reportAgentError(
+        res,
+        error,
+        'voice-command error',
+        'Failed to interpret voice command.'
+      );
     }
   });
 

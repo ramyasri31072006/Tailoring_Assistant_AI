@@ -47,9 +47,10 @@ class _TailorHomeShellState extends State<TailorHomeShell> {
                 await NotificationService.sendWhatsAppCompletionAlert(completed);
               }
             } catch (error) {
+              debugPrint('Unable to complete order: $error');
               if (mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Could not complete order: $error')),
+                  const SnackBar(content: Text('ఆర్డర్ పూర్తయినట్లు నమోదు చేయలేకపోయాము.')),
                 );
               }
             }
@@ -67,9 +68,10 @@ class _TailorHomeShellState extends State<TailorHomeShell> {
     try {
       await Supabase.instance.client.auth.signOut();
     } catch (error) {
+      debugPrint('Unable to sign out: $error');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not sign out: $error')),
+          const SnackBar(content: Text('ఖాతా నుంచి నిష్క్రమించలేకపోయాము.')),
         );
       }
     }
@@ -104,14 +106,14 @@ class _TailorHomeShellState extends State<TailorHomeShell> {
       backgroundColor: const Color(0xFFF8F7F4),
       appBar: AppBar(
         title: const Text(
-          'టైలర్ షాప్ · Tailor AI',
+          'టైలర్ దుకాణం',
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
         actions: [
           IconButton(
-            tooltip: 'Sign out',
+            tooltip: 'నిష్క్రమించండి',
             onPressed: _signOut,
             icon: const Icon(Icons.logout_rounded),
           ),
@@ -125,7 +127,7 @@ class _TailorHomeShellState extends State<TailorHomeShell> {
             : const Color(0xFF1E3A8A),
         foregroundColor: Colors.white,
         icon: Icon(_globalMicActive ? Icons.graphic_eq : Icons.mic_rounded),
-        label: Text(_globalMicActive ? 'వినబడుతోంది...' : 'మాట్లాడండి (Voice)'),
+        label: Text(_globalMicActive ? 'వినబడుతోంది...' : 'మాట్లాడండి'),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tabIndex,
@@ -133,19 +135,19 @@ class _TailorHomeShellState extends State<TailorHomeShell> {
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.dashboard_rounded),
-            label: 'ప్రాధాన్యత\nDashboard',
+            label: 'ప్రాధాన్యత',
           ),
           NavigationDestination(
             icon: Icon(Icons.add_circle_rounded),
-            label: 'కొత్త ఆర్డర్\nNew Order',
+            label: 'కొత్త ఆర్డర్',
           ),
           NavigationDestination(
             icon: Icon(Icons.people_alt_rounded),
-            label: 'కస్టమర్లు\nCustomers',
+            label: 'కస్టమర్లు',
           ),
           NavigationDestination(
             icon: Icon(Icons.currency_rupee_rounded),
-            label: 'ఆదాయం\nIncome',
+            label: 'ఆదాయం',
           ),
         ],
       ),

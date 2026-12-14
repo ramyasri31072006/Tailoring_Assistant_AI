@@ -12,17 +12,17 @@ function offsetIsoDate(daysOffset: number): string {
 export const INITIAL_CUSTOMERS: CustomerModel[] = [
   {
     phone: '9848012345',
-    primaryContactName: 'లక్ష్మి గారు (Lakshmi)',
+    primaryContactName: 'లక్ష్మి గారు',
     updatedAt: new Date().toISOString(),
     familyMembers: [
       {
         memberId: 'fam_lakshmi_1',
-        name: 'లక్ష్మి (Lakshmi)',
-        relationLabel: 'Self (స్వయం)',
+        name: 'లక్ష్మి',
+        relationLabel: 'స్వయం',
         savedGarments: [
           {
             id: 'g_seed_1',
-            garmentTypeAndModel: '1. Maggam Work Silk Blouse (మగ్గం బ్లౌజ్)',
+            garmentTypeAndModel: 'మగ్గం పని పట్టుబ్లౌజు',
             useSampleGarment: true,
             samplePhotoUrl: '/src/assets/images/sample_maggam_blouse_1796119139354.jpg',
             measurements: { chest: '36', waist: '30', length: '14.5', sleeve: '10' },
@@ -32,12 +32,12 @@ export const INITIAL_CUSTOMERS: CustomerModel[] = [
       },
       {
         memberId: 'fam_lakshmi_2',
-        name: 'హారిక (Harika)',
-        relationLabel: 'Daughter (కూతురు)',
+        name: 'హారిక',
+        relationLabel: 'కుమార్తె',
         savedGarments: [
           {
             id: 'g_seed_2',
-            garmentTypeAndModel: '2. Teal Anarkali Dress (అనార్కలీ డ్రెస్)',
+            garmentTypeAndModel: 'నీలి అనార్కలీ దుస్తులు',
             useSampleGarment: true,
             samplePhotoUrl: '/src/assets/images/sample_anarkali_dress_1796119138998.jpg',
             measurements: { chest: '34', waist: '28', length: '48', sleeve: '16' },
@@ -49,22 +49,22 @@ export const INITIAL_CUSTOMERS: CustomerModel[] = [
   },
   {
     phone: '9912345678',
-    primaryContactName: 'సుబ్బారావు గారు (Subba Rao)',
+    primaryContactName: 'సుబ్బారావు గారు',
     updatedAt: new Date().toISOString(),
     familyMembers: [
       {
         memberId: 'fam_subba_1',
-        name: 'సుబ్బారావు (Subba Rao)',
-        relationLabel: 'Self (స్వయం)',
+        name: 'సుబ్బారావు',
+        relationLabel: 'స్వయం',
         savedGarments: [
           {
             id: 'g_seed_3',
-            garmentTypeAndModel: 'Handloom Cotton Shirt Tightening',
+            garmentTypeAndModel: 'చేనేత పత్తి చొక్కా బిగింపు',
             useSampleGarment: true,
             samplePhotoUrl: '/src/assets/images/sample_cotton_shirt_1796119140712.jpg',
             measurements: { chest: '40', waist: '36', length: '29', sleeve: '24' },
             price: 180,
-            alterationType: 'Tightening',
+            alterationType: 'బిగింపు',
           },
         ],
       },
@@ -72,21 +72,21 @@ export const INITIAL_CUSTOMERS: CustomerModel[] = [
   },
   {
     phone: '9701122334',
-    primaryContactName: 'పద్మావతి గారు (Padmavathi)',
+    primaryContactName: 'పద్మావతి గారు',
     updatedAt: new Date().toISOString(),
     familyMembers: [
       {
         memberId: 'fam_padma_1',
-        name: 'పద్మావతి (Padmavathi)',
-        relationLabel: 'Self (స్వయం)',
+        name: 'పద్మావతి',
+        relationLabel: 'స్వయం',
         savedGarments: [
           {
             id: 'g_seed_4',
-            garmentTypeAndModel: 'Pattu Saree Fall & Pico (ఫాల్ & పికో)',
+            garmentTypeAndModel: 'పట్టు చీర అంచు మరియు పికో',
             useSampleGarment: false,
             measurements: { chest: '', waist: '', length: '', sleeve: '' },
             price: 150,
-            alterationType: 'Fall & Pico',
+            alterationType: 'ఫాల్ మరియు పికో',
           },
         ],
       },
@@ -99,7 +99,7 @@ export const INITIAL_ORDERS: OrderModel[] = [
     id: 'ord_101',
     phone: '9848012345',
     familyMemberId: 'fam_lakshmi_1',
-    customerName: 'లక్ష్మి (Lakshmi)',
+    customerName: 'లక్ష్మి',
     category: 'new_stitching',
     createdAt: offsetIsoDate(-3),
     deadlineDate: offsetIsoDate(0), // Due Today (Red)
@@ -108,7 +108,7 @@ export const INITIAL_ORDERS: OrderModel[] = [
     garments: [
       {
         id: 'og_1',
-        garmentTypeAndModel: '1. Maggam Work Silk Blouse (మగ్గం బ్లౌజ్)',
+        garmentTypeAndModel: 'మగ్గం పని పట్టుబ్లౌజు',
         useSampleGarment: true,
         samplePhotoUrl: '/src/assets/images/sample_maggam_blouse_1796119139354.jpg',
         measurements: { chest: '36', waist: '30', length: '14.5', sleeve: '10' },
@@ -120,7 +120,7 @@ export const INITIAL_ORDERS: OrderModel[] = [
     id: 'ord_102',
     phone: '9701122334',
     familyMemberId: 'fam_padma_1',
-    customerName: 'పద్మావతి (Padmavathi)',
+    customerName: 'పద్మావతి',
     category: 'alteration',
     createdAt: offsetIsoDate(-2),
     deadlineDate: offsetIsoDate(-1), // Overdue (Red)
@@ -129,11 +129,11 @@ export const INITIAL_ORDERS: OrderModel[] = [
     garments: [
       {
         id: 'og_2',
-        garmentTypeAndModel: 'Pattu Saree Fall & Pico + Zip Change',
+        garmentTypeAndModel: 'పట్టు చీర అంచు, పికో మరియు జిప్ మార్పు',
         useSampleGarment: false,
         measurements: { chest: '', waist: '', length: '', sleeve: '' },
         price: 220,
-        alterationType: 'Fall & Pico',
+        alterationType: 'ఫాల్ మరియు పికో',
       },
     ],
   },
@@ -141,7 +141,7 @@ export const INITIAL_ORDERS: OrderModel[] = [
     id: 'ord_103',
     phone: '9848012345',
     familyMemberId: 'fam_lakshmi_2',
-    customerName: 'హారిక (Harika)',
+    customerName: 'హారిక',
     category: 'new_stitching',
     createdAt: offsetIsoDate(-1),
     deadlineDate: offsetIsoDate(2), // 2 days (Yellow)
@@ -150,7 +150,7 @@ export const INITIAL_ORDERS: OrderModel[] = [
     garments: [
       {
         id: 'og_3',
-        garmentTypeAndModel: '1. Teal Anarkali Long Dress (అనార్కలీ డ్రెస్)',
+        garmentTypeAndModel: 'నీలి అనార్కలీ పొడవు దుస్తులు',
         useSampleGarment: true,
         samplePhotoUrl: '/src/assets/images/sample_anarkali_dress_1796119138998.jpg',
         measurements: { chest: '34', waist: '28', length: '48', sleeve: '16' },
@@ -158,7 +158,7 @@ export const INITIAL_ORDERS: OrderModel[] = [
       },
       {
         id: 'og_4',
-        garmentTypeAndModel: '2. Lining Boat Neck Blouse (బోట్ నెక్)',
+        garmentTypeAndModel: 'లైనింగ్ పడవ మెడ బ్లౌజు',
         useSampleGarment: false,
         measurements: { chest: '34', waist: '28', length: '14', sleeve: '9' },
         price: 550,
@@ -169,7 +169,7 @@ export const INITIAL_ORDERS: OrderModel[] = [
     id: 'ord_104',
     phone: '9912345678',
     familyMemberId: 'fam_subba_1',
-    customerName: 'సుబ్బారావు (Subba Rao)',
+    customerName: 'సుబ్బారావు',
     category: 'alteration',
     createdAt: offsetIsoDate(0),
     deadlineDate: offsetIsoDate(5), // 5 days (Green)
@@ -178,12 +178,12 @@ export const INITIAL_ORDERS: OrderModel[] = [
     garments: [
       {
         id: 'og_5',
-        garmentTypeAndModel: 'Handloom Cotton Shirt Tightening (టైట్ చేయడం)',
+        garmentTypeAndModel: 'చేనేత పత్తి చొక్కా బిగింపు',
         useSampleGarment: true,
         samplePhotoUrl: '/src/assets/images/sample_cotton_shirt_1796119140712.jpg',
         measurements: { chest: '40', waist: '36', length: '29', sleeve: '24' },
         price: 180,
-        alterationType: 'Tightening',
+        alterationType: 'బిగింపు',
       },
     ],
   },
@@ -191,17 +191,18 @@ export const INITIAL_ORDERS: OrderModel[] = [
     id: 'ord_100',
     phone: '9848012345',
     familyMemberId: 'fam_lakshmi_1',
-    customerName: 'లక్ష్మి (Lakshmi)',
+    customerName: 'లక్ష్మి',
     category: 'new_stitching',
     createdAt: offsetIsoDate(-5),
     deadlineDate: offsetIsoDate(-1),
     completedAt: offsetIsoDate(0),
+    pickedUpAt: offsetIsoDate(0),
     status: 'completed',
     paidAmount: 750,
     garments: [
       {
         id: 'og_0',
-        garmentTypeAndModel: 'Princess Cut Blouse (ప్రిన్సెస్ కట్)',
+        garmentTypeAndModel: 'ప్రిన్సెస్ కట్ బ్లౌజు',
         useSampleGarment: false,
         measurements: { chest: '36', waist: '30', length: '14.5', sleeve: '10' },
         price: 750,
@@ -212,21 +213,22 @@ export const INITIAL_ORDERS: OrderModel[] = [
     id: 'ord_099',
     phone: '9912345678',
     familyMemberId: 'fam_subba_1',
-    customerName: 'సుబ్బారావు (Subba Rao)',
+    customerName: 'సుబ్బారావు',
     category: 'alteration',
     createdAt: offsetIsoDate(-6),
     deadlineDate: offsetIsoDate(-3),
     completedAt: offsetIsoDate(-2),
+    pickedUpAt: offsetIsoDate(-2),
     status: 'completed',
     paidAmount: 250,
     garments: [
       {
         id: 'og_99',
-        garmentTypeAndModel: 'Trouser Zip Change & Length Hemming',
+        garmentTypeAndModel: 'ప్యాంటు జిప్ మార్పు మరియు పొడవు తగ్గింపు',
         useSampleGarment: false,
         measurements: { chest: '', waist: '36', length: '40', sleeve: '' },
         price: 250,
-        alterationType: 'Zip Change',
+        alterationType: 'జిప్ మార్పు',
       },
     ],
   },

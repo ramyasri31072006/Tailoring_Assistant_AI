@@ -33,6 +33,10 @@ export type OrderCategory = 'new_stitching' | 'alteration';
 export type OrderStatus = 'pending' | 'completed';
 export type PriorityUrgency = 'red' | 'yellow' | 'green';
 
+export function toLocalDateIso(date = new Date()): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
 export interface OrderModel {
   id: string;
   phone: string;
@@ -43,6 +47,7 @@ export interface OrderModel {
   createdAt: string;
   deadlineDate: string; // YYYY-MM-DD
   completedAt?: string;
+  pickedUpAt?: string;
   status: OrderStatus;
   paidAmount: number;
 }
@@ -68,4 +73,19 @@ export function getOrderUrgency(deadlineDateIso: string): PriorityUrgency {
 
 export function getOrderTotalPrice(order: OrderModel): number {
   return order.garments.reduce((sum, g) => sum + (Number(g.price) || 0), 0);
+}
+
+export function getPickedUpIncome(
+  orders: OrderModel[],
+  startDateIso: string,
+  endDateExclusiveIso: string
+): number {
+  return orders
+    .filter(
+      (order) =>
+        order.pickedUpAt !== undefined &&
+        order.pickedUpAt >= startDateIso &&
+        order.pickedUpAt < endDateExclusiveIso
+    )
+    .reduce((sum, order) => sum + getOrderTotalPrice(order), 0);
 }

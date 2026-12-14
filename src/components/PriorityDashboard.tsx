@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -17,13 +17,14 @@ import {
   getOrderTotalPrice,
   getOrderUrgency,
 } from '../types/tailor';
-import { generateMorningBriefing } from '../services/agentApi';
+import { AgentApiError, generateMorningBriefing } from '../services/agentApi';
 import { speakTelugu, stopSpeaking } from '../services/voiceService';
 import { buildWhatsAppMessage, buildWhatsAppUrl } from '../services/notificationService';
 
 interface PriorityDashboardProps {
   orders: OrderModel[];
   onCompleteOrder: (orderId: string) => Promise<void>;
+  onPickupOrder: (orderId: string) => Promise<void>;
   briefingTriggerRef?: React.MutableRefObject<(() => void) | null>;
 }
 
@@ -32,6 +33,7 @@ type FilterMode = 'all' | 'new_stitching' | 'alteration';
 export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
   orders,
   onCompleteOrder,
+  onPickupOrder,
   briefingTriggerRef,
 }) => {
   const [filter, setFilter] = useState<FilterMode>('all');
@@ -46,12 +48,23 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
   const [completedAlertOrder, setCompletedAlertOrder] = useState<OrderModel | null>(null);
   const [copiedMsg, setCopiedMsg] = useState(false);
   const [completionError, setCompletionError] = useState<string | null>(null);
+  const [pickupError, setPickupError] = useState<string | null>(null);
+  const [pickupSavingId, setPickupSavingId] = useState<string | null>(null);
+  const [completionSavingIds, setCompletionSavingIds] = useState<Set<string>>(
+    new Set()
+  );
+  const completionSavingIdsRef = useRef<Set<string>>(new Set());
+  const pickupSavingIdsRef = useRef<Set<string>>(new Set());
 
   const pendingOrders = orders
     .filter((o) => o.status === 'pending')
     .filter((o) => (filter === 'all' ? true : o.category === filter))
     .slice()
     .sort((a, b) => a.deadlineDate.localeCompare(b.deadlineDate));
+  const readyOrders = orders
+    .filter((order) => order.status === 'completed' && !order.pickedUpAt)
+    .slice()
+    .sort((a, b) => (a.completedAt ?? '').localeCompare(b.completedAt ?? ''));
 
   const handleMorningBriefing = async () => {
     if (isSpeaking) {
@@ -68,10 +81,11 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
       setIsSpeaking(true);
       await speakTelugu(result.teluguSpeech);
     } catch (err) {
+      console.error('Unable to generate morning briefing:', err);
       setBriefingError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to fetch AI morning briefing right now.'
+        err instanceof AgentApiError && err.status === 429
+          ? 'కృత్రిమ మేధ సేవ పరిమితి పూర్తయింది. కొంతసేపటి తర్వాత మళ్లీ ప్రయత్నించండి.'
+          : 'ఉదయపు వివరాలను తెచ్చుకోలేకపోయాము. మళ్లీ ప్రయత్నించండి.'
       );
     } finally {
       setBriefingLoading(false);
@@ -84,6 +98,10 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
   }
 
   const handleMarkFinished = async (order: OrderModel) => {
+    if (completionSavingIdsRef.current.has(order.id)) return;
+    const savingIds = new Set(completionSavingIdsRef.current).add(order.id);
+    completionSavingIdsRef.current = savingIds;
+    setCompletionSavingIds(savingIds);
     setCompletionError(null);
     try {
       await onCompleteOrder(order.id);
@@ -91,12 +109,40 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
       setCopiedMsg(false);
       const total = getOrderTotalPrice(order);
       await speakTelugu(
-        `${order.customerName} గారి ఆర్డర్ పూర్తయింది. ${total} రూపాయలు ఆదాయంలో జతచేయబడింది. వాట్సాప్ మెసేజ్ సిద్ధంగా ఉంది.`
+        `${order.customerName} గారి బట్ట కుట్టడం పూర్తయింది. ${total} రూపాయలు. వాట్సాప్ ద్వారా సమాచారం పంపడానికి సిద్ధంగా ఉంది.`
       );
     } catch (error) {
-      setCompletionError(
-        error instanceof Error ? error.message : 'Unable to complete order.'
+      console.error('Unable to complete order:', error);
+      setCompletionError('ఆర్డర్ పూర్తయినట్లు నమోదు చేయలేకపోయాము.');
+    } finally {
+      const savingIds = new Set(completionSavingIdsRef.current);
+      savingIds.delete(order.id);
+      completionSavingIdsRef.current = savingIds;
+      setCompletionSavingIds(savingIds);
+    }
+  };
+
+  const handlePickup = async (order: OrderModel) => {
+    if (pickupSavingIdsRef.current.has(order.id)) return;
+    pickupSavingIdsRef.current = new Set(pickupSavingIdsRef.current).add(order.id);
+    setPickupError(null);
+    setPickupSavingId(order.id);
+    try {
+      await onPickupOrder(order.id);
+    } catch (error) {
+      console.error('Unable to record order pickup:', error);
+      const errorMessage =
+        error instanceof Error ? error.message.toLowerCase() : '';
+      setPickupError(
+        errorMessage.includes('picked_up_at')
+          ? 'తీసుకెళ్లిన తేదీ నమోదు కోసం Supabase లో కొత్త డేటాబేస్ మార్పును అమలు చేయండి.'
+          : 'తీసుకెళ్లిన వివరాన్ని భద్రపరచలేకపోయాము.'
       );
+    } finally {
+      const savingIds = new Set(pickupSavingIdsRef.current);
+      savingIds.delete(order.id);
+      pickupSavingIdsRef.current = savingIds;
+      setPickupSavingId(null);
     }
   };
 
@@ -124,10 +170,10 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
 
   const formatCountdown = (deadlineIso: string) => {
     const days = getDaysRemaining(deadlineIso);
-    if (days < 0) return `ఆలస్యం · ${Math.abs(days)}d Overdue`;
-    if (days === 0) return 'ఈరోజు డెలివరీ · Due Today';
-    if (days === 1) return 'రేపు డెలివరీ · Due Tomorrow';
-    return `${days} రోజుల్లో · In ${days} Days`;
+    if (days < 0) return `ఆలస్యం · ${Math.abs(days)} రోజులు`;
+    if (days === 0) return 'ఈరోజు ఇవ్వాలి';
+    if (days === 1) return 'రేపు ఇవ్వాలి';
+    return `${days} రోజుల్లో ఇవ్వాలి`;
   };
 
   const redCount = orders.filter(
@@ -142,7 +188,7 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Morning Agentic Briefing Banner */}
+      {/* ఉదయపు పనుల వివరాలు */}
       <section className="rounded-2xl bg-[#1E3A8A] p-5 text-white shadow-sm">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3.5">
@@ -150,7 +196,7 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
               type="button"
               onClick={handleMorningBriefing}
               disabled={briefingLoading}
-              aria-label="Speak Morning Briefing in Telugu"
+              aria-label="తెలుగులో ఉదయపు వివరాలు వినిపించు"
               className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white hover:bg-white/25 active:scale-95 transition-colors"
             >
               {isSpeaking ? (
@@ -161,10 +207,10 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
             </button>
             <div>
               <h2 className="font-telugu text-lg sm:text-xl font-bold leading-snug">
-                ఉదయం వివరాలు వినండి · Morning AI Briefing
+                ఉదయం వివరాలు వినండి
               </h2>
               <p className="mt-1 text-sm text-blue-100">
-                {redCount} urgent today/overdue · {yellowCount} due in 2–3 days · {greenCount} scheduled later
+                అత్యవసరం {redCount} · త్వరలో ఇవ్వాల్సినవి {yellowCount} · తర్వాత ఇవ్వాల్సినవి {greenCount}
               </p>
             </div>
           </div>
@@ -178,8 +224,8 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
             {briefingLoading
               ? 'సిద్ధం అవుతోంది...'
               : isSpeaking
-                ? 'ఆపండి (Stop Audio)'
-                : 'మాట్లాడు (Speak Summary)'}
+                ? 'ఆపండి'
+                : 'వివరాలు వినిపించు'}
           </button>
         </div>
 
@@ -187,9 +233,6 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
           <div className="mt-4 rounded-xl bg-white/10 p-3.5 text-sm leading-relaxed">
             <p className="font-telugu font-semibold text-white">
               “{briefingText.teluguSpeech}”
-            </p>
-            <p className="mt-1 text-xs text-blue-100">
-              {briefingText.englishSummary}
             </p>
           </div>
         )}
@@ -201,18 +244,18 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
         )}
       </section>
 
-      {/* Filter Controls */}
+      {/* వడపోత ఎంపికలు */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div
           role="tablist"
-          aria-label="Order category filter"
+          aria-label="పని రకం వడపోత"
           className="flex flex-wrap items-center gap-2"
         >
           {(
             [
-              { id: 'all', label: 'అన్నీ (All)' },
-              { id: 'new_stitching', label: 'కొత్త కుట్టు (New Stitching)' },
-              { id: 'alteration', label: 'ఆల్టరేషన్ (Alterations)' },
+              { id: 'all', label: 'అన్నీ' },
+              { id: 'new_stitching', label: 'కొత్త కుట్టు' },
+              { id: 'alteration', label: 'మార్పులు' },
             ] as const
           ).map((tab) => {
             const active = filter === tab.id;
@@ -236,11 +279,11 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
         </div>
 
         <p className="text-xs font-medium text-slate-600 font-mono-num">
-          {pendingOrders.length} active · sorted by deadline
+          {pendingOrders.length} పెండింగ్ · గడువు తేదీ ప్రకారం
         </p>
       </div>
 
-      {/* Priority Order Cards Grid */}
+      {/* ప్రాధాన్యత ఆర్డర్లు */}
       {pendingOrders.length === 0 ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
           <Scissors className="mx-auto h-10 w-10 text-slate-400" />
@@ -248,7 +291,7 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
             పెండింగ్ ఆర్డర్లు లేవు
           </p>
           <p className="mt-1 text-sm text-slate-600">
-            No pending orders in this filter. Switch to “కొత్త ఆర్డర్” to add one.
+            ఈ వడపోతలో పెండింగ్ ఆర్డర్లు లేవు. కొత్త ఆర్డర్‌ను నమోదు చేయండి.
           </p>
         </div>
       ) : (
@@ -266,7 +309,7 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
                 className={`flex flex-col justify-between rounded-2xl border p-5 transition-shadow hover:shadow-sm ${style.card}`}
               >
                 <div>
-                  {/* Header Row: Name + Explicit Urgency Label */}
+                  {/* కస్టమర్ వివరాలు మరియు గడువు */}
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <h3 className="font-telugu text-xl font-bold text-[#141824]">
@@ -277,8 +320,8 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
                         <span aria-hidden="true">·</span>
                         <span>
                           {order.category === 'alteration'
-                            ? 'ఆల్టరేషన్ (Alteration)'
-                            : 'కొత్త కుట్టు (New Stitching)'}
+                            ? 'మార్పులు'
+                            : 'కొత్త కుట్టు'}
                         </span>
                       </div>
                     </div>
@@ -293,7 +336,7 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
                     </div>
                   </div>
 
-                  {/* Garments List + Optional Sample Photo Thumbnail */}
+                  {/* బట్టల వివరాలు మరియు నమూనా చిత్రం */}
                   <div className="mt-4 flex items-start gap-3.5">
                     {sampleGarment?.samplePhotoUrl && (
                       <button
@@ -305,7 +348,7 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
                           })
                         }
                         className="group relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-black/10 bg-white"
-                        title="నమూనా ఫోటో చూడండి (View Sample Photo)"
+                        title="నమూనా ఫోటో చూడండి"
                       >
                         <img
                           src={sampleGarment.samplePhotoUrl}
@@ -313,12 +356,12 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
                           referrerPolicy="no-referrer"
                           className="h-full w-full object-cover transition-transform group-hover:scale-105"
                         />
-                        <span className="sr-only">View sample garment photo</span>
+                        <span className="sr-only">నమూనా బట్ట ఫోటో చూడండి</span>
                       </button>
                     )}
                     {completionError && (
                       <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
-                        Could not save order completion: {completionError}
+                        ఆర్డర్ పూర్తయినట్లు భద్రపరచలేకపోయాము: {completionError}
                       </p>
                     )}
 
@@ -339,7 +382,7 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
                           {g.useSampleGarment ? (
                             <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-indigo-800">
                               <ImageIcon className="h-3.5 w-3.5" />
-                              పాత బట్ట ఇచ్చారు (Sample Garment)
+                              పాత బట్ట ఇచ్చారు
                             </p>
                           ) : (
                             (g.measurements.chest ||
@@ -347,7 +390,7 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
                               g.measurements.length ||
                               g.measurements.sleeve) && (
                               <p className="mt-0.5 font-mono-num text-xs text-slate-600">
-                                C:{g.measurements.chest || '-'} · W:{g.measurements.waist || '-'} · L:{g.measurements.length || '-'} · Slv:{g.measurements.sleeve || '-'}
+                                ఛాతీ:{g.measurements.chest || '-'} · నడుము:{g.measurements.waist || '-'} · పొడవు:{g.measurements.length || '-'} · చేతి పొడవు:{g.measurements.sleeve || '-'}
                               </p>
                             )
                           )}
@@ -357,7 +400,7 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
                   </div>
                 </div>
 
-                {/* Footer Row: Total Price + Finished CTA */}
+                {/* మొత్తం మరియు కుట్టడం పూర్తయిన బటన్ */}
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-black/10 pt-3.5">
                   <div>
                     <div className="font-mono-num text-xl font-bold text-[#141824]">
@@ -365,18 +408,23 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
                     </div>
                     <div className="text-xs font-medium text-slate-700 font-mono-num">
                       {balance > 0
-                        ? `బాకీ (Due): ₹${balance}`
-                        : 'పూర్తిగా చెల్లించారు (Paid)'}
+                        ? `బాకీ: ₹${balance}`
+                        : 'చెల్లింపు పూర్తయింది'}
                     </div>
                   </div>
 
                   <button
                     type="button"
                     onClick={() => handleMarkFinished(order)}
+                    disabled={completionSavingIds.has(order.id)}
                     className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#059669] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#047857] active:scale-[0.98] transition-all whitespace-nowrap"
                   >
                     <CheckCircle2 className="h-5 w-5" />
-                    <span>పూర్తయింది / Finished</span>
+                    <span>
+                      {completionSavingIds.has(order.id)
+                        ? 'భద్రపరుస్తున్నాము...'
+                        : 'కుట్టడం పూర్తయింది'}
+                    </span>
                   </button>
                 </div>
               </article>
@@ -385,7 +433,49 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
         </div>
       )}
 
-      {/* Photo Preview Modal */}
+      {readyOrders.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="font-telugu text-lg font-bold text-[#141824]">
+            తీసుకెళ్లాల్సిన బట్టలు ({readyOrders.length})
+          </h2>
+          {pickupError && (
+            <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
+              {pickupError}
+            </p>
+          )}
+          {readyOrders.map((order) => (
+            <article key={order.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-white p-4">
+              <div>
+                <h3 className="font-telugu font-bold text-[#141824]">{order.customerName}</h3>
+                <p className="text-sm text-slate-600">{order.garments.map((g) => g.garmentTypeAndModel).join(', ')} · {order.phone}</p>
+                <p className="font-mono-num text-sm font-bold">₹{getOrderTotalPrice(order)}</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <a
+                  href={buildWhatsAppUrl(order)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`${order.customerName}కు వాట్సాప్ సమాచారం పంపండి`}
+                  className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#16A34A] px-4 py-2 text-sm font-bold text-white"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  వాట్సాప్ సమాచారం పంపండి
+                </a>
+                <button
+                  type="button"
+                  onClick={() => handlePickup(order)}
+                  disabled={pickupSavingId === order.id}
+                  className="min-h-[44px] rounded-xl bg-[#1E3A8A] px-4 py-2 text-sm font-bold text-white disabled:opacity-60"
+                >
+                  {pickupSavingId === order.id ? 'భద్రపరుస్తున్నాము...' : 'గ్రాహకుడు తీసుకెళ్లారు'}
+                </button>
+              </div>
+            </article>
+          ))}
+        </section>
+      )}
+
+      {/* ఫోటోను పెద్దగా చూడటం */}
       {previewPhoto && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
@@ -417,7 +507,7 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
         </div>
       )}
 
-      {/* WhatsApp Completion Alert Sheet */}
+      {/* వాట్సాప్ సమాచారం */}
       {completedAlertOrder && (
         <div
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4"
@@ -434,10 +524,10 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
                 </div>
                 <div>
                   <h3 className="font-telugu text-lg font-bold text-[#141824]">
-                    ఆర్డర్ పూర్తయింది! · Order Completed
+                    కుట్టడం పూర్తయింది
                   </h3>
                   <p className="text-xs text-slate-600">
-                    ₹{getOrderTotalPrice(completedAlertOrder)} logged to Income ledger
+                    గ్రాహకుడు బట్టను తీసుకెళ్లిన తర్వాతే ఆదాయంలో చేరుతుంది.
                   </p>
                 </div>
               </div>
@@ -452,7 +542,7 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
 
             <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
               <p className="text-xs font-semibold text-slate-500">
-                WhatsApp Pickup Alert (+91 {completedAlertOrder.phone})
+                వాట్సాప్ సమాచారం · +91 {completedAlertOrder.phone}
               </p>
               <p className="mt-1.5 font-telugu text-sm font-medium leading-relaxed text-[#141824]">
                 {buildWhatsAppMessage(completedAlertOrder)}
@@ -467,7 +557,7 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
                 className="flex min-h-[50px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#16A34A] px-5 py-3 text-sm font-bold text-white hover:bg-[#15803D]"
               >
                 <MessageCircle className="h-5 w-5" />
-                <span>వాట్సాప్‌లో పంపండి · Send WhatsApp</span>
+                <span>వాట్సాప్‌లో పంపండి</span>
               </a>
               <button
                 type="button"
@@ -479,7 +569,7 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
                 }}
                 className="min-h-[50px] rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-[#141824] hover:bg-slate-50"
               >
-                {copiedMsg ? 'కాపీ అయింది ✓' : 'కాపీ (Copy)'}
+                {copiedMsg ? 'కాపీ అయింది ✓' : 'సందేశాన్ని కాపీ చేయండి'}
               </button>
             </div>
           </div>

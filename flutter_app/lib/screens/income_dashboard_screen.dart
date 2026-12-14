@@ -20,32 +20,43 @@ class IncomeDashboardScreen extends StatelessWidget {
       builder: (context, _) {
         final now = DateTime.now();
         final todayStart = DateTime(now.year, now.month, now.day);
+        final tomorrowStart = DateTime(now.year, now.month, now.day + 1);
         final weekStart = todayStart.subtract(const Duration(days: 7));
         final monthStart = DateTime(now.year, now.month, 1);
 
-        final orders = supabaseService.allOrders;
+        final orders = supabaseService.allOrders
+            .where((order) => order.pickedUpAt != null)
+            .toList();
         double sumWhere(bool Function(OrderModel) test) =>
             orders.where(test).fold(0.0, (s, o) => s + o.totalPrice);
+        bool pickedUpSince(DateTime? pickedUpAt, DateTime start) =>
+            pickedUpAt != null &&
+            !pickedUpAt.isBefore(start) &&
+            pickedUpAt.isBefore(tomorrowStart);
 
-        final todayIncome = sumWhere((o) =>
-            o.status == OrderStatus.completed &&
-            (o.completedAt ?? o.createdAt).isAfter(todayStart.subtract(const Duration(seconds: 1))));
-        final weekIncome = sumWhere((o) =>
-            o.status == OrderStatus.completed &&
-            (o.completedAt ?? o.createdAt).isAfter(weekStart));
-        final monthIncome = sumWhere((o) =>
-            o.status == OrderStatus.completed &&
-            (o.completedAt ?? o.createdAt).isAfter(monthStart));
+        final todayIncome =
+            sumWhere((o) => pickedUpSince(o.pickedUpAt, todayStart));
+        final weekIncome =
+            sumWhere((o) => pickedUpSince(o.pickedUpAt, weekStart));
+        final monthIncome =
+            sumWhere((o) => pickedUpSince(o.pickedUpAt, monthStart));
 
         final stitchingTotal = sumWhere((o) =>
-            o.status == OrderStatus.completed &&
             o.category == OrderCategory.newStitching);
         final alterationTotal = sumWhere((o) =>
-            o.status == OrderStatus.completed &&
             o.category == OrderCategory.alteration);
 
-        final paidTotal = orders.fold(0.0, (s, o) => s + o.paidAmount);
-        final pendingTotal = orders.fold(0.0, (s, o) => s + o.balanceDue);
+        final paidTotal = orders.fold(
+          0.0,
+          (s, o) => s + o.paidAmount.clamp(0.0, o.totalPrice).toDouble(),
+        );
+        final pendingTotal = orders.fold(
+          0.0,
+          (s, o) =>
+              s +
+              o.totalPrice -
+              o.paidAmount.clamp(0.0, o.totalPrice).toDouble(),
+        );
 
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
@@ -66,27 +77,24 @@ class IncomeDashboardScreen extends StatelessWidget {
                 ),
                 icon: const Icon(Icons.volume_up_rounded),
                 label: const Text(
-                  'ఆదాయం చెప్పు · Speak Earnings',
+                  'ఆదాయం వినిపించు',
                   style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                 ),
               ),
             ),
             const SizedBox(height: 16),
             _IncomeCard(
-              teluguTitle: 'ఈరోజు ఆదాయం',
-              englishTitle: "Today's Income",
+              title: 'ఈరోజు ఆదాయం',
               amount: todayIncome,
               color: const Color(0xFF059669),
             ),
             _IncomeCard(
-              teluguTitle: 'ఈ వారం ఆదాయం',
-              englishTitle: 'Weekly Income',
+              title: 'ఈ వారం ఆదాయం',
               amount: weekIncome,
               color: const Color(0xFF1E3A8A),
             ),
             _IncomeCard(
-              teluguTitle: 'ఈ నెల ఆదాయం',
-              englishTitle: 'Monthly Income',
+              title: 'ఈ నెల ఆదాయం',
               amount: monthIncome,
               color: const Color(0xFF0F766E),
             ),
@@ -95,8 +103,7 @@ class IncomeDashboardScreen extends StatelessWidget {
               children: [
                 Expanded(
                   child: _IncomeCard(
-                    teluguTitle: 'కొత్త కుట్టు',
-                    englishTitle: 'New Stitching',
+                    title: 'కొత్త కుట్టు',
                     amount: stitchingTotal,
                     color: const Color(0xFF141824),
                   ),
@@ -104,8 +111,7 @@ class IncomeDashboardScreen extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: _IncomeCard(
-                    teluguTitle: 'ఆల్టరేషన్',
-                    englishTitle: 'Alterations',
+                    title: 'మార్పులు',
                     amount: alterationTotal,
                     color: const Color(0xFFD97706),
                   ),
@@ -116,8 +122,7 @@ class IncomeDashboardScreen extends StatelessWidget {
               children: [
                 Expanded(
                   child: _IncomeCard(
-                    teluguTitle: 'వసూలైంది',
-                    englishTitle: 'Paid',
+                    title: 'వసూలైంది',
                     amount: paidTotal,
                     color: const Color(0xFF059669),
                   ),
@@ -125,14 +130,55 @@ class IncomeDashboardScreen extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: _IncomeCard(
-                    teluguTitle: 'బాకీ',
-                    englishTitle: 'Pending',
+                    title: 'బాకీ',
                     amount: pendingTotal,
                     color: const Color(0xFFDC2626),
                   ),
                 ),
               ],
             ),
+            const SizedBox(height: 8),
+            Text(
+              'తీసుకెళ్లిన ఆర్డర్లు (${orders.length})',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            if (orders.isEmpty)
+              const Text('ఇంకా తీసుకెళ్లిన ఆర్డర్లు లేవు.')
+            else
+              ...orders.map((order) => Card(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    child: ListTile(
+                      title: Text(
+                        order.customerName,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(order.garments
+                          .map((garment) => garment.garmentTypeAndModel)
+                          .join(', ')),
+                      trailing: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            '₹${order.totalPrice.toStringAsFixed(0)}',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          Text(
+                            order.pickedUpAt!
+                                .toIso8601String()
+                                .split('T')
+                                .first,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Colors.grey.shade700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )),
           ],
         );
       },
@@ -141,14 +187,12 @@ class IncomeDashboardScreen extends StatelessWidget {
 }
 
 class _IncomeCard extends StatelessWidget {
-  final String teluguTitle;
-  final String englishTitle;
+  final String title;
   final double amount;
   final Color color;
 
   const _IncomeCard({
-    required this.teluguTitle,
-    required this.englishTitle,
+    required this.title,
     required this.amount,
     required this.color,
   });
@@ -168,12 +212,8 @@ class _IncomeCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              teluguTitle,
+              title,
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-            ),
-            Text(
-              englishTitle,
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
             ),
             const SizedBox(height: 8),
             Text(

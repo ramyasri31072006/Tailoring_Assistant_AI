@@ -32,8 +32,6 @@ export const VoiceTextField: React.FC<VoiceTextFieldProps> = ({
   const [isListening, setIsListening] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
   const stopRef = useRef<(() => void) | null>(null);
-  const latestValueRef = useRef(value);
-  latestValueRef.current = value;
 
   const handleToggleMic = () => {
     if (disabled) return;
@@ -42,12 +40,17 @@ export const VoiceTextField: React.FC<VoiceTextFieldProps> = ({
     if (isListening) {
       stopRef.current?.();
       setIsListening(false);
-      onVoiceCompleted?.(latestValueRef.current);
       return;
     }
 
     setIsListening(true);
     let captured = value;
+    let completed = false;
+    const complete = (text: string) => {
+      if (completed) return;
+      completed = true;
+      onVoiceCompleted?.(text);
+    };
 
     stopRef.current = startTeluguVoiceRecognition({
       onTranscript: (text, isFinal) => {
@@ -55,17 +58,18 @@ export const VoiceTextField: React.FC<VoiceTextFieldProps> = ({
         onChange(text);
         if (isFinal) {
           setIsListening(false);
-          onVoiceCompleted?.(text);
+          complete(text);
         }
       },
       onError: (msg) => {
-        setMicError(msg);
+        console.error('Voice recognition error:', msg);
+        setMicError('మాటలను గుర్తించలేకపోయాము. మళ్లీ ప్రయత్నించండి.');
         setIsListening(false);
       },
       onEnd: () => {
         setIsListening(false);
         if (captured && captured !== value) {
-          onVoiceCompleted?.(captured);
+          complete(captured);
         }
       },
     });
@@ -77,9 +81,6 @@ export const VoiceTextField: React.FC<VoiceTextFieldProps> = ({
         <label className="font-telugu text-[15px] font-bold text-[#141824]">
           {teluguLabel}
         </label>
-        <span className="text-xs font-medium text-slate-500">
-          · {englishLabel}
-        </span>
       </div>
 
       <div className="flex items-stretch gap-2.5">
@@ -91,7 +92,7 @@ export const VoiceTextField: React.FC<VoiceTextFieldProps> = ({
           onChange={(e) => onChange(e.target.value)}
           placeholder={
             isListening
-              ? 'వినబడుతోంది... మాట్లాడండి (Listening in te-IN...)'
+              ? 'వినబడుతోంది... మాట్లాడండి'
               : placeholder
           }
           className={`min-h-[52px] w-full flex-1 rounded-xl border px-3.5 py-2.5 text-base font-semibold text-[#141824] placeholder:font-normal placeholder:text-slate-400 focus:border-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-700/20 transition-colors ${
@@ -105,8 +106,8 @@ export const VoiceTextField: React.FC<VoiceTextFieldProps> = ({
           type="button"
           onClick={handleToggleMic}
           disabled={disabled}
-          aria-label={isListening ? `Stop voice input for ${englishLabel}` : `Speak ${englishLabel} in Telugu`}
-          title={isListening ? 'ఆపండి (Stop)' : 'మాట్లాడండి (Speak Telugu)'}
+          aria-label={isListening ? 'మాట్లాడటం ఆపండి' : `${teluguLabel}ను మాట్లాడి నమోదు చేయండి`}
+          title={isListening ? 'ఆపండి' : 'మాట్లాడండి'}
           className={`flex min-h-[52px] min-w-[52px] shrink-0 items-center justify-center rounded-xl text-white transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${
             isListening
               ? 'bg-red-600 hover:bg-red-700 focus-visible:ring-red-600'

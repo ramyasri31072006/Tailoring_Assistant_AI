@@ -68,6 +68,7 @@ class SupabaseService extends ChangeNotifier {
       'createdAt': row['created_at'],
       'deadlineDate': row['deadline_date'],
       'completedAt': row['completed_at'],
+      'pickedUpAt': row['picked_up_at'],
       'status': row['status'],
       'paidAmount': row['paid_amount'],
     });
@@ -99,30 +100,39 @@ class SupabaseService extends ChangeNotifier {
         'updated_at': customer.updatedAt.toIso8601String(),
       };
 
-  Map<String, dynamic> _orderToRow(OrderModel order) => {
-        'owner_id': ownerId,
-        'id': order.id,
-        'phone': order.phone,
-        'family_member_id': order.familyMemberId,
-        'customer_name': order.customerName,
-        'category': order.category == OrderCategory.alteration
-            ? 'alteration'
-            : 'new_stitching',
-        'garments': order.garments.map(_garmentToRow).toList(),
-        'created_at': _dateOnly(order.createdAt),
-        'deadline_date': _dateOnly(order.deadlineDate),
-        'completed_at':
-            order.completedAt == null ? null : _dateOnly(order.completedAt!),
-        'status': order.status.name,
-        'paid_amount': order.paidAmount,
-      };
+  Map<String, dynamic> _orderToRow(OrderModel order) {
+    final row = <String, dynamic>{
+      'owner_id': ownerId,
+      'id': order.id,
+      'phone': order.phone,
+      'family_member_id': order.familyMemberId,
+      'customer_name': order.customerName,
+      'category': order.category == OrderCategory.alteration
+          ? 'alteration'
+          : 'new_stitching',
+      'garments': order.garments.map(_garmentToRow).toList(),
+      'created_at': _dateOnly(order.createdAt),
+      'deadline_date': _dateOnly(order.deadlineDate),
+      'completed_at':
+          order.completedAt == null ? null : _dateOnly(order.completedAt!),
+      'status': order.status.name,
+      'paid_amount': order.paidAmount,
+    };
+    if (order.pickedUpAt != null) {
+      row['picked_up_at'] = _dateOnly(order.pickedUpAt!);
+    }
+    return row;
+  }
 
   String _dateOnly(DateTime value) =>
       '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
 
   CustomerModel? findCustomerByPhone(String phone) {
-    final normalized = phone.replaceAll(RegExp(r'\D'), '');
-    if (normalized.length < 10) return null;
+    var normalized = phone.replaceAll(RegExp(r'\D'), '');
+    if (normalized.length > 10) {
+      normalized = normalized.substring(normalized.length - 10);
+    }
+    if (normalized.length != 10) return null;
     for (final customer in _customers) {
       if (customer.phone == normalized) return customer;
     }
@@ -148,7 +158,7 @@ class SupabaseService extends ChangeNotifier {
 
   Future<void> saveOrder(
     OrderModel order, {
-    String relationLabel = 'Member',
+    String relationLabel = 'కుటుంబ సభ్యుడు',
   }) async {
     final existing = findCustomerByPhone(order.phone);
     final members = existing == null
@@ -197,7 +207,6 @@ class SupabaseService extends ChangeNotifier {
     final completed = _orders[idx].copyWith(
       status: OrderStatus.completed,
       completedAt: DateTime.now(),
-      paidAmount: _orders[idx].totalPrice,
     );
     await client
         .from('orders')
@@ -205,6 +214,22 @@ class SupabaseService extends ChangeNotifier {
     _orders[idx] = completed;
     notifyListeners();
     return completed;
+  }
+
+  Future<OrderModel?> markOrderPickedUp(String orderId) async {
+    final idx = _orders.indexWhere((order) => order.id == orderId);
+    if (idx < 0 ||
+        _orders[idx].status != OrderStatus.completed ||
+        _orders[idx].pickedUpAt != null) {
+      return null;
+    }
+    final pickedUp = _orders[idx].copyWith(pickedUpAt: DateTime.now());
+    await client
+        .from('orders')
+        .upsert(_orderToRow(pickedUp), onConflict: 'owner_id,id');
+    _orders[idx] = pickedUp;
+    notifyListeners();
+    return pickedUp;
   }
 
   Future<void> updateCustomer(CustomerModel updated) async {

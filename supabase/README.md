@@ -2,13 +2,15 @@
 
 1. In the Supabase SQL Editor for your project, run
    `migrations/202612020001_initial_schema.sql`.
-2. Enable email/password sign-up in **Authentication → Providers**. New accounts
+2. Run `migrations/202612040001_add_order_pickup_date.sql` to add pickup tracking
+   for orders. Income is recorded only after an order is marked as picked up.
+3. Enable email/password sign-up in **Authentication → Providers**. New accounts
    are isolated by their authenticated user ID through the migration's RLS
    policies.
-3. The web app uses `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from
+4. The web app uses `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from
    `.env.local`. The public/publishable key is intended for client use; never
    put a `service_role` key in a browser or Flutter app.
-4. Run the Flutter app with the same project URL and public key:
+5. Run the Flutter app with the same project URL and public key:
 
    ```powershell
    cd flutter_app

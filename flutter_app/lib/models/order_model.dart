@@ -16,6 +16,7 @@ class OrderModel {
   final DateTime createdAt;
   final DateTime deadlineDate;
   final DateTime? completedAt;
+  final DateTime? pickedUpAt;
   final OrderStatus status;
   final double paidAmount;
 
@@ -29,6 +30,7 @@ class OrderModel {
     required this.createdAt,
     required this.deadlineDate,
     this.completedAt,
+    this.pickedUpAt,
     this.status = OrderStatus.pending,
     this.paidAmount = 0,
   });
@@ -62,6 +64,7 @@ class OrderModel {
     DateTime? createdAt,
     DateTime? deadlineDate,
     DateTime? completedAt,
+    DateTime? pickedUpAt,
     OrderStatus? status,
     double? paidAmount,
   }) {
@@ -75,6 +78,7 @@ class OrderModel {
       createdAt: createdAt ?? this.createdAt,
       deadlineDate: deadlineDate ?? this.deadlineDate,
       completedAt: completedAt ?? this.completedAt,
+      pickedUpAt: pickedUpAt ?? this.pickedUpAt,
       status: status ?? this.status,
       paidAmount: paidAmount ?? this.paidAmount,
     );
@@ -90,6 +94,7 @@ class OrderModel {
         'createdAt': createdAt.toIso8601String(),
         'deadlineDate': deadlineDate.toIso8601String(),
         'completedAt': completedAt?.toIso8601String(),
+        'pickedUpAt': pickedUpAt?.toIso8601String(),
         'status': status.name,
         'paidAmount': paidAmount,
       };
@@ -114,6 +119,9 @@ class OrderModel {
           DateTime.now().add(const Duration(days: 3)),
       completedAt: map['completedAt'] != null
           ? DateTime.tryParse(map['completedAt'].toString())
+          : null,
+      pickedUpAt: map['pickedUpAt'] != null
+          ? DateTime.tryParse(map['pickedUpAt'].toString())
           : null,
       status: map['status'] == OrderStatus.completed.name
           ? OrderStatus.completed

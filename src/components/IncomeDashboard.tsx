@@ -1,6 +1,10 @@
 import React, { useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
-import { OrderModel, getOrderTotalPrice } from '../types/tailor';
+import {
+  OrderModel,
+  getOrderTotalPrice,
+  getPickedUpIncome,
+} from '../types/tailor';
 import { speakTelugu, stopSpeaking } from '../services/voiceService';
 
 interface IncomeDashboardProps {
@@ -8,9 +12,9 @@ interface IncomeDashboardProps {
   speakTriggerRef?: React.MutableRefObject<(() => void) | null>;
 }
 
-function daysAgoIso(days: number): string {
+function dateOffsetIso(days: number): string {
   const d = new Date();
-  d.setDate(d.getDate() - days);
+  d.setDate(d.getDate() + days);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
@@ -20,38 +24,36 @@ export const IncomeDashboard: React.FC<IncomeDashboardProps> = ({
 }) => {
   const [isSpeaking, setIsSpeaking] = useState(false);
 
-  const todayIso = daysAgoIso(0);
-  const weekStartIso = daysAgoIso(7);
+  const todayIso = dateOffsetIso(0);
+  const tomorrowIso = dateOffsetIso(1);
+  const weekStartIso = dateOffsetIso(-7);
   const monthStartIso = todayIso.slice(0, 8) + '01';
 
-  const completed = orders.filter((o) => o.status === 'completed');
+  const pickedUp = orders.filter((o) => o.pickedUpAt);
 
-  const todayIncome = completed
-    .filter((o) => (o.completedAt || o.createdAt) >= todayIso)
-    .reduce((sum, o) => sum + getOrderTotalPrice(o), 0);
+  const todayIncome = getPickedUpIncome(orders, todayIso, tomorrowIso);
+  const weeklyIncome = getPickedUpIncome(orders, weekStartIso, tomorrowIso);
+  const monthlyIncome = getPickedUpIncome(orders, monthStartIso, tomorrowIso);
 
-  const weeklyIncome = completed
-    .filter((o) => (o.completedAt || o.createdAt) >= weekStartIso)
-    .reduce((sum, o) => sum + getOrderTotalPrice(o), 0);
-
-  const monthlyIncome = completed
-    .filter((o) => (o.completedAt || o.createdAt) >= monthStartIso)
-    .reduce((sum, o) => sum + getOrderTotalPrice(o), 0);
-
-  const stitchingIncome = completed
+  const stitchingIncome = pickedUp
     .filter((o) => o.category === 'new_stitching')
     .reduce((sum, o) => sum + getOrderTotalPrice(o), 0);
 
-  const alterationIncome = completed
+  const alterationIncome = pickedUp
     .filter((o) => o.category === 'alteration')
     .reduce((sum, o) => sum + getOrderTotalPrice(o), 0);
 
-  const paidTotal = orders.reduce(
-    (sum, o) => sum + Math.min(o.paidAmount || 0, getOrderTotalPrice(o)),
-    0
-  );
-  const pendingBalance = orders.reduce(
-    (sum, o) => sum + Math.max(0, getOrderTotalPrice(o) - (o.paidAmount || 0)),
+  const paidTotal = pickedUp.reduce((sum, o) => {
+    const total = getOrderTotalPrice(o);
+    const paid = Math.min(Math.max(o.paidAmount || 0, 0), total);
+    return sum + paid;
+  }, 0);
+  const pendingBalance = pickedUp.reduce(
+    (sum, o) => {
+      const total = getOrderTotalPrice(o);
+      const paid = Math.min(Math.max(o.paidAmount || 0, 0), total);
+      return sum + total - paid;
+    },
     0
   );
 
@@ -77,10 +79,10 @@ export const IncomeDashboard: React.FC<IncomeDashboardProps> = ({
       <div className="flex flex-col gap-3 rounded-2xl bg-[#1E3A8A] p-5 text-white sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="font-telugu text-xl font-bold">
-            ఆదాయం & బాకీ వివరాలు · Income Summary
+            ఆదాయం మరియు బాకీ వివరాలు
           </h2>
           <p className="mt-0.5 text-sm text-blue-100">
-            Tap to hear today&apos;s, weekly, and pending balance summary aloud in Telugu.
+            ఈ రోజు, ఈ వారం ఆదాయం మరియు రావాల్సిన బాకీ వివరాలను వినండి.
           </p>
         </div>
 
@@ -92,12 +94,12 @@ export const IncomeDashboard: React.FC<IncomeDashboardProps> = ({
           {isSpeaking ? (
             <>
               <VolumeX className="h-5 w-5" />
-              <span>ఆపండి (Stop)</span>
+              <span>ఆపండి</span>
             </>
           ) : (
             <>
               <Volume2 className="h-5 w-5" />
-              <span>ఆదాయం చెప్పు · Speak Earnings</span>
+              <span>ఆదాయం వినిపించు</span>
             </>
           )}
         </button>
@@ -109,7 +111,6 @@ export const IncomeDashboard: React.FC<IncomeDashboardProps> = ({
           <p className="font-telugu text-base font-bold text-[#141824]">
             ఈరోజు ఆదాయం
           </p>
-          <p className="text-xs font-medium text-emerald-900">Today&apos;s Income</p>
           <p className="mt-3 font-mono-num text-3xl font-bold text-emerald-800">
             ₹{todayIncome}
           </p>
@@ -119,7 +120,6 @@ export const IncomeDashboard: React.FC<IncomeDashboardProps> = ({
           <p className="font-telugu text-base font-bold text-[#141824]">
             ఈ వారం ఆదాయం
           </p>
-          <p className="text-xs font-medium text-indigo-900">Weekly Income</p>
           <p className="mt-3 font-mono-num text-3xl font-bold text-[#1E3A8A]">
             ₹{weeklyIncome}
           </p>
@@ -129,7 +129,6 @@ export const IncomeDashboard: React.FC<IncomeDashboardProps> = ({
           <p className="font-telugu text-base font-bold text-[#141824]">
             ఈ నెల ఆదాయం
           </p>
-          <p className="text-xs font-medium text-teal-900">Monthly Income</p>
           <p className="mt-3 font-mono-num text-3xl font-bold text-teal-800">
             ₹{monthlyIncome}
           </p>
@@ -140,23 +139,21 @@ export const IncomeDashboard: React.FC<IncomeDashboardProps> = ({
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
           <h3 className="font-telugu text-base font-bold text-[#141824]">
-            పని వారీగా ఆదాయం · Stitching vs. Alterations
+            పని రకం వారీగా ఆదాయం
           </h3>
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-xl border border-slate-200 bg-[#F8F7F4] p-4">
               <p className="font-telugu text-sm font-bold text-[#141824]">
                 కొత్త కుట్టు
               </p>
-              <p className="text-xs text-slate-600">New Stitching</p>
               <p className="mt-2 font-mono-num text-2xl font-bold text-[#141824]">
                 ₹{stitchingIncome}
               </p>
             </div>
             <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4">
               <p className="font-telugu text-sm font-bold text-[#141824]">
-                ఆల్టరేషన్
+                బట్ట మార్పులు
               </p>
-              <p className="text-xs text-amber-900">Alterations</p>
               <p className="mt-2 font-mono-num text-2xl font-bold text-amber-800">
                 ₹{alterationIncome}
               </p>
@@ -166,14 +163,13 @@ export const IncomeDashboard: React.FC<IncomeDashboardProps> = ({
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
           <h3 className="font-telugu text-base font-bold text-[#141824]">
-            చెల్లింపులు · Paid vs. Pending Balances
+            చెల్లింపుల వివరాలు
           </h3>
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
               <p className="font-telugu text-sm font-bold text-[#141824]">
                 వసూలైంది
               </p>
-              <p className="text-xs text-emerald-900">Paid Received</p>
               <p className="mt-2 font-mono-num text-2xl font-bold text-emerald-800">
                 ₹{paidTotal}
               </p>
@@ -182,7 +178,6 @@ export const IncomeDashboard: React.FC<IncomeDashboardProps> = ({
               <p className="font-telugu text-sm font-bold text-[#141824]">
                 బాకీ ఉంది
               </p>
-              <p className="text-xs text-red-900">Pending Balance</p>
               <p className="mt-2 font-mono-num text-2xl font-bold text-red-700">
                 ₹{pendingBalance}
               </p>
@@ -194,10 +189,14 @@ export const IncomeDashboard: React.FC<IncomeDashboardProps> = ({
       {/* Recent Completed Ledger */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5">
         <h3 className="font-telugu text-base font-bold text-[#141824]">
-          పూర్తయిన ఆర్డర్లు · Completed Ledger ({completed.length})
+          తీసుకెళ్లిన ఆర్డర్లు ({pickedUp.length})
         </h3>
         <div className="mt-3 divide-y divide-slate-100">
-          {completed.map((o) => (
+          {pickedUp.length === 0 ? (
+            <p className="py-3 text-sm text-slate-600">
+              ఇంకా తీసుకెళ్లిన ఆర్డర్లు లేవు.
+            </p>
+          ) : pickedUp.map((o) => (
             <div
               key={o.id}
               className="flex flex-wrap items-center justify-between gap-2 py-3"
@@ -208,7 +207,7 @@ export const IncomeDashboard: React.FC<IncomeDashboardProps> = ({
                 </p>
                 <p className="text-xs text-slate-600">
                   {o.garments.map((g) => g.garmentTypeAndModel).join(', ')} ·{' '}
-                  {o.category === 'alteration' ? 'ఆల్టరేషన్' : 'కొత్త కుట్టు'}
+                  {o.category === 'alteration' ? 'బట్ట మార్పులు' : 'కొత్త కుట్టు'}
                 </p>
               </div>
               <div className="text-right">
@@ -216,7 +215,7 @@ export const IncomeDashboard: React.FC<IncomeDashboardProps> = ({
                   ₹{getOrderTotalPrice(o)}
                 </p>
                 <p className="font-mono-num text-[11px] text-slate-500">
-                  {o.completedAt || o.createdAt}
+                  {o.pickedUpAt}
                 </p>
               </div>
             </div>
