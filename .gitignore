@@ -4,5 +4,27 @@ dist/
 coverage/
 .DS_Store
 *.log
+
+# Environment & secrets (never commit!)
 .env*
 !.env.example
+backend/.env*
+!backend/.env.example
+
+# Python virtualenvs & caches
+.venv/
+venv/
+backend/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Android release signing secrets (never commit!)
+*.jks
+*.keystore
+key.properties
+flutter_app/android/key.properties
+flutter_app/build/
+flutter_app/.dart_tool/

@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:google_generative_ai/google_generative_ai.dart';
+import 'dart:io';
 import '../models/garment_item.dart';
 import '../models/order_model.dart';
 
@@ -23,8 +23,14 @@ class ParsedGarmentsResult {
   });
 }
 
+/// Calls the production Python FastAPI backend for AI features so secret API
+/// keys (GEMINI_API_KEY) are NEVER embedded inside the Flutter APK/AAB.
+///
+/// Configure at build/run time:
+///   --dart-define=API_BASE_URL=https://telugu-tailor-ai-backend.onrender.com
 class GeminiAgentService {
-  static const String _apiKey = String.fromEnvironment('GEMINI_API_KEY');
+  static const String _rawBaseUrl = String.fromEnvironment('API_BASE_URL');
+
   static const Map<String, int> _teluguNumbers = {
     'ఒకటి': 1,
     'ఒక': 1,
@@ -58,19 +64,35 @@ class GeminiAgentService {
     'తొంభై': 90,
     'వంద': 100,
   };
-  late final GenerativeModel _model;
 
-  GeminiAgentService() {
-    _model = GenerativeModel(
-      model: 'gemini-2.5-flash',
-      apiKey: _apiKey,
-      generationConfig: GenerationConfig(
-        responseMimeType: 'application/json',
-      ),
-    );
+  String get _baseUrl => _rawBaseUrl.replaceAll(RegExp(r'/+$'), '');
+
+  bool get isConfigured => _baseUrl.isNotEmpty;
+
+  Future<Map<String, dynamic>> _postJson(
+    String path,
+    Map<String, dynamic> body,
+  ) async {
+    final uri = Uri.parse('$_baseUrl$path');
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 25);
+    try {
+      final request = await client.postUrl(uri);
+      request.headers.contentType = ContentType.json;
+      request.add(utf8.encode(jsonEncode(body)));
+      final response = await request.close().timeout(const Duration(seconds: 35));
+      final responseText = await response.transform(utf8.decoder).join();
+      final decoded = responseText.isEmpty
+          ? <String, dynamic>{}
+          : jsonDecode(responseText) as Map<String, dynamic>;
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final msg = (decoded['error'] ?? decoded['detail'] ?? 'Request failed').toString();
+        throw HttpException('$msg (${response.statusCode})', uri: uri);
+      }
+      return decoded;
+    } finally {
+      client.close(force: false);
+    }
   }
-
-  bool get isConfigured => _apiKey.isNotEmpty;
 
   DateTime? _parseRelativeDeadlineLocally(String spokenText, DateTime now) {
     final normalized = spokenText
@@ -148,14 +170,12 @@ class GeminiAgentService {
       );
     }
 
-    final prompt = '''
-Today is ${now.toIso8601String().split('T').first}.
-Parse this Telugu/English tailor deadline phrase: "$spokenText".
-Return JSON: {"deadlineIso": "YYYY-MM-DD", "teluguConfirmation": "..."}
-''';
-
-    final response = await _model.generateContent([Content.text(prompt)]);
-    final map = jsonDecode(response.text ?? '{}') as Map<String, dynamic>;
+    final referenceDateIso =
+        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final map = await _postJson('/api/agent/parse-deadline', {
+      'spokenText': spokenText,
+      'referenceDateIso': referenceDateIso,
+    });
     final date = DateTime.tryParse((map['deadlineIso'] ?? '').toString());
     if (date == null) {
       throw const FormatException('గడువు తేదీని గుర్తించలేకపోయాము.');
@@ -168,7 +188,10 @@ Return JSON: {"deadlineIso": "YYYY-MM-DD", "teluguConfirmation": "..."}
   }
 
   /// Splits multi-garment Telugu voice commands into isolated GarmentItem cards.
-  Future<ParsedGarmentsResult> parseVoiceGarments(String spokenText) async {
+  Future<ParsedGarmentsResult> parseVoiceGarments(
+    String spokenText, {
+    String defaultCategory = 'new_stitching',
+  }) async {
     if (!isConfigured) {
       return ParsedGarmentsResult(
         garments: [
@@ -182,30 +205,10 @@ Return JSON: {"deadlineIso": "YYYY-MM-DD", "teluguConfirmation": "..."}
       );
     }
 
-    final prompt = '''
-You are a Telugu Tailor Shop Assistant.
-Convert this spoken Telugu/English command into structured garments JSON: "$spokenText"
-Write garment names, alteration descriptions, and the reply in Telugu script only. Do not include English words.
-Return JSON:
-{
-  "garments": [
-    {
-      "garmentTypeAndModel": "string",
-      "useSampleGarment": false,
-      "chest": "",
-      "waist": "",
-      "length": "",
-      "sleeve": "",
-      "price": 0,
-      "alterationType": ""
-    }
-  ],
-  "teluguReply": "spoken confirmation in Telugu"
-}
-''';
-
-    final response = await _model.generateContent([Content.text(prompt)]);
-    final map = jsonDecode(response.text ?? '{}') as Map<String, dynamic>;
+    final map = await _postJson('/api/agent/parse-garment', {
+      'spokenText': spokenText,
+      'defaultCategory': defaultCategory,
+    });
     final rawList = (map['garments'] as List<dynamic>? ?? []);
     final items = rawList.asMap().entries.map((entry) {
       final g = entry.value as Map<String, dynamic>;
@@ -251,24 +254,24 @@ Return JSON:
     }
 
     final summaryPayload = urgent
-        .take(5)
+        .take(6)
         .map((o) => {
-              'name': o.customerName,
-              'days': o.daysRemaining,
-              'category': o.category.name,
-              'garments':
+              'customerName': o.customerName,
+              'familyMemberName': o.customerName,
+              'garmentsSummary':
                   o.garments.map((g) => g.garmentTypeAndModel).join(', '),
+              'daysRemaining': o.daysRemaining,
+              'category': o.category == OrderCategory.alteration
+                  ? 'alteration'
+                  : 'new_stitching',
+              'totalPrice': o.totalPrice,
             })
         .toList();
 
-    final prompt = '''
-Generate a warm 2-sentence morning briefing in Telugu script only for a tailor. Do not include English words.
-Pending urgent orders: ${jsonEncode(summaryPayload)}
-Return JSON: {"teluguSpeech": "..."}
-''';
-
-    final response = await _model.generateContent([Content.text(prompt)]);
-    final map = jsonDecode(response.text ?? '{}') as Map<String, dynamic>;
+    final map = await _postJson('/api/agent/morning-briefing', {
+      'urgentOrders': summaryPayload,
+      'totalPendingCount': urgent.length,
+    });
     return (map['teluguSpeech'] ?? '').toString();
   }
 }

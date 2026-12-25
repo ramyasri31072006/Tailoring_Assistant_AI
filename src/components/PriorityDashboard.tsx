@@ -78,6 +78,7 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
       const teluguSpeech = `ఆర్డర్ల సంఖ్యలు: అత్యవసర ఆర్డర్లు ${redCount}. త్వరలో ఇవ్వాల్సిన ఆర్డర్లు ${yellowCount}. తర్వాత ఇవ్వాల్సిన ఆర్డర్లు ${greenCount}. ${result.teluguSpeech}`;
       const briefing = { ...result, teluguSpeech };
       setBriefingText(briefing);
+      setBriefingLoading(false);
       setIsSpeaking(true);
       await speakTelugu(teluguSpeech);
     } catch (err) {

@@ -6,6 +6,7 @@ import {
   getOrderTotalPrice,
   toLocalDateIso,
 } from '../types/tailor';
+import { apiUrl } from './apiConfig';
 
 export interface ParsedDeadlineResponse {
   deadlineIso: string;
@@ -68,7 +69,7 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
 
 export async function parseDeadlineWithAgent(spokenText: string): Promise<ParsedDeadlineResponse> {
   const referenceDateIso = toLocalDateIso();
-  return postJson<ParsedDeadlineResponse>('/api/agent/parse-deadline', {
+  return postJson<ParsedDeadlineResponse>(apiUrl('/api/agent/parse-deadline'), {
     spokenText,
     referenceDateIso,
   });
@@ -91,7 +92,7 @@ export async function parseGarmentsWithAgent(
       price: number;
     }>;
     teluguReply: string;
-  }>('/api/agent/parse-garment', { spokenText, defaultCategory });
+  }>(apiUrl('/api/agent/parse-garment'), { spokenText, defaultCategory });
 
   const rawGarments = raw.garments || [];
   const mapped: GarmentItem[] = rawGarments.map((g, i) => {
@@ -135,7 +136,7 @@ export async function generateMorningBriefing(orders: OrderModel[]): Promise<Mor
       totalPrice: getOrderTotalPrice(o),
     }));
 
-  return postJson<MorningBriefingResponse>('/api/agent/morning-briefing', {
+  return postJson<MorningBriefingResponse>(apiUrl('/api/agent/morning-briefing'), {
     urgentOrders,
     totalPendingCount: pending.length,
   });
@@ -157,7 +158,7 @@ export async function interpretVoiceCommand(
       daysRemaining: getDaysRemaining(o.deadlineDate),
     }));
 
-  return postJson<VoiceCommandResponse>('/api/agent/voice-command', {
+  return postJson<VoiceCommandResponse>(apiUrl('/api/agent/voice-command'), {
     spokenText,
     activeOrders,
   });
