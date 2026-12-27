@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/supabase_service.dart';
 import '../services/gemini_agent_service.dart';
-import '../services/notification_service.dart';
 import '../services/voice_service.dart';
 import 'customer_edit_screen.dart';
 import 'income_dashboard_screen.dart';
@@ -20,52 +19,13 @@ class TailorHomeShell extends StatefulWidget {
 
 class _TailorHomeShellState extends State<TailorHomeShell> {
   int _tabIndex = 0;
-  bool _globalMicActive = false;
 
   final _voiceService = VoiceService();
   final _geminiService = GeminiAgentService();
 
-  Future<void> _handleGlobalVoiceCommand() async {
-    setState(() => _globalMicActive = true);
-    String spoken = '';
-    await _voiceService.startListening(
-      onResult: (words) => spoken = words,
-      onDone: () async {
-        if (!mounted) return;
-        setState(() => _globalMicActive = false);
-        if (spoken.contains('పూర్తయింది') ||
-            spoken.toLowerCase().contains('finish')) {
-          final topOrder = widget.supabaseService.activeOrdersSorted.firstOrNull;
-          if (topOrder != null) {
-            try {
-              final completed =
-                  await widget.supabaseService.markOrderCompleted(topOrder.id);
-              if (completed != null) {
-                await _voiceService.speakTelugu(
-                  '${completed.customerName} గారి ఆర్డర్ పూర్తయింది.',
-                );
-                await NotificationService.sendWhatsAppCompletionAlert(completed);
-              }
-            } catch (error) {
-              debugPrint('Unable to complete order: $error');
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('ఆర్డర్ పూర్తయినట్లు నమోదు చేయలేకపోయాము.')),
-                );
-              }
-            }
-          }
-        } else if (spoken.contains('కొత్త ఆర్డర్')) {
-          setState(() => _tabIndex = 1);
-        } else if (spoken.contains('ఆదాయం')) {
-          setState(() => _tabIndex = 3);
-        }
-      },
-    );
-  }
-
   Future<void> _signOut() async {
     try {
+      await _voiceService.stopSpeaking();
       await Supabase.instance.client.auth.signOut();
     } catch (error) {
       debugPrint('Unable to sign out: $error');
@@ -106,7 +66,7 @@ class _TailorHomeShellState extends State<TailorHomeShell> {
       backgroundColor: const Color(0xFFF8F7F4),
       appBar: AppBar(
         title: const Text(
-          'టైలర్ దుకాణం',
+          'టైలర్ అసిస్టెంట్',
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
         backgroundColor: Colors.white,
@@ -120,15 +80,6 @@ class _TailorHomeShellState extends State<TailorHomeShell> {
         ],
       ),
       body: IndexedStack(index: _tabIndex, children: screens),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _handleGlobalVoiceCommand,
-        backgroundColor: _globalMicActive
-            ? const Color(0xFFDC2626)
-            : const Color(0xFF1E3A8A),
-        foregroundColor: Colors.white,
-        icon: Icon(_globalMicActive ? Icons.graphic_eq : Icons.mic_rounded),
-        label: Text(_globalMicActive ? 'వినబడుతోంది...' : 'మాట్లాడండి'),
-      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tabIndex,
         onDestinationSelected: (i) => setState(() => _tabIndex = i),

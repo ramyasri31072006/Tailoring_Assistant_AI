@@ -28,6 +28,8 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
     super.dispose();
   }
 
+  String _valOrDash(String value) => value.trim().isEmpty ? '-' : value.trim();
+
   void _openEditDialog(
     CustomerModel customer,
     FamilyMemberProfile member,
@@ -38,6 +40,9 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
     final waistCtrl = TextEditingController(text: garment.measurements.waist);
     final lengthCtrl = TextEditingController(text: garment.measurements.length);
     final sleeveCtrl = TextEditingController(text: garment.measurements.sleeve);
+    final priceCtrl = TextEditingController(
+      text: garment.price > 0 ? garment.price.toStringAsFixed(0) : '0',
+    );
 
     showModalBottomSheet(
       context: context,
@@ -55,13 +60,14 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
             children: [
               Text(
                 '${member.name} కొలతలు మార్చండి',
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                style:
+                    const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 16),
               VoiceTextField(
                 controller: modelCtrl,
                 teluguLabel: 'మోడల్',
-                englishLabel: 'మోడల్',
+                englishLabel: 'Garment Model',
                 voiceService: widget.voiceService,
               ),
               const SizedBox(height: 12),
@@ -71,7 +77,7 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
                     child: VoiceTextField(
                       controller: chestCtrl,
                       teluguLabel: 'ఛాతీ',
-                      englishLabel: 'ఛాతీ',
+                      englishLabel: 'Chest',
                       voiceService: widget.voiceService,
                     ),
                   ),
@@ -80,7 +86,7 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
                     child: VoiceTextField(
                       controller: waistCtrl,
                       teluguLabel: 'నడుము',
-                      englishLabel: 'నడుము',
+                      englishLabel: 'Waist',
                       voiceService: widget.voiceService,
                     ),
                   ),
@@ -93,7 +99,7 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
                     child: VoiceTextField(
                       controller: lengthCtrl,
                       teluguLabel: 'పొడవు',
-                      englishLabel: 'పొడవు',
+                      englishLabel: 'Length',
                       voiceService: widget.voiceService,
                     ),
                   ),
@@ -101,21 +107,31 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
                   Expanded(
                     child: VoiceTextField(
                       controller: sleeveCtrl,
-                      teluguLabel: 'చేతులు',
-                      englishLabel: 'చేతి పొడవు',
+                      teluguLabel: 'చేతి పొడవు',
+                      englishLabel: 'Sleeve',
                       voiceService: widget.voiceService,
                     ),
                   ),
                 ],
               ),
+              const SizedBox(height: 12),
+              VoiceTextField(
+                controller: priceCtrl,
+                teluguLabel: 'కుట్టు ధర (₹)',
+                englishLabel: 'Price',
+                keyboardType: TextInputType.number,
+                voiceService: widget.voiceService,
+              ),
               const SizedBox(height: 18),
               SizedBox(
                 width: double.infinity,
-                height: 54,
+                height: 52,
                 child: FilledButton(
                   onPressed: () async {
                     final updatedGarment = garment.copyWith(
                       garmentTypeAndModel: modelCtrl.text.trim(),
+                      price: double.tryParse(priceCtrl.text.trim()) ??
+                          garment.price,
                       measurements: GarmentMeasurements(
                         chest: chestCtrl.text.trim(),
                         waist: waistCtrl.text.trim(),
@@ -140,7 +156,8 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
                       debugPrint('Unable to save customer changes: $error');
                       if (ctx.mounted) {
                         ScaffoldMessenger.of(ctx).showSnackBar(
-                          const SnackBar(content: Text('మార్పులను భద్రపరచలేకపోయాము.')),
+                          const SnackBar(
+                              content: Text('మార్పులను భద్రపరచలేకపోయాము.')),
                         );
                       }
                     }
@@ -164,70 +181,133 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
             widget.supabaseService.searchCustomers(_searchCtrl.text);
 
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
           children: [
             VoiceTextField(
               controller: _searchCtrl,
-              teluguLabel: 'కస్టమర్ వెతకండి',
-              englishLabel: 'పేరు లేదా ఫోన్ నంబర్ చెప్పండి',
-              hintText: 'లక్ష్మి లేదా 98480...',
+              teluguLabel: 'కస్టమర్ పేరు లేదా ఫోన్ చెప్పండి',
+              englishLabel: 'Search Customer',
+              hintText: 'ఉదా: లక్ష్మి లేదా 98480...',
               voiceService: widget.voiceService,
               onChanged: (_) => setState(() {}),
               onVoiceCompleted: (_) => setState(() {}),
             ),
             const SizedBox(height: 16),
-            ...customers.map((customer) => Card(
-                  margin: const EdgeInsets.only(bottom: 14),
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    side: BorderSide(color: Colors.grey.shade300),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${customer.primaryContactName} · ${customer.phone}',
-                          style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        ...customer.familyMembers.map((member) => Padding(
-                              padding: const EdgeInsets.only(bottom: 10),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '${member.name} (${member.relationLabel})',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      color: Color(0xFF1E3A8A),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  ...member.savedGarments.map((g) => ListTile(
-                                        contentPadding: EdgeInsets.zero,
-                                        title: Text(g.garmentTypeAndModel),
-                                        subtitle: Text(
-                                          'ఛాతీ: ${g.measurements.chest} | నడుము: ${g.measurements.waist} | పొడవు: ${g.measurements.length} | చేతి పొడవు: ${g.measurements.sleeve}',
-                                        ),
-                                        trailing: IconButton(
-                                          icon: const Icon(Icons.edit_rounded),
-                                          onPressed: () => _openEditDialog(
-                                              customer, member, g),
-                                        ),
-                                      )),
-                                ],
-                              ),
-                            )),
-                      ],
+            if (customers.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 40),
+                child: Center(
+                  child: Text('కస్టమర్లు కనుగొనబడలేదు.'),
+                ),
+              )
+            else
+              ...customers.map((customer) => Card(
+                    margin: const EdgeInsets.only(bottom: 14),
+                    elevation: 0,
+                    color: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      side: BorderSide(color: Colors.grey.shade300),
                     ),
-                  ),
-                )),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            customer.primaryContactName,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${customer.phone} · ${customer.familyMembers.length} కుటుంబ సభ్యులు',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: Colors.grey.shade700,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          ...customer.familyMembers.map((member) => Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${member.name} · ${member.relationLabel}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF1E3A8A),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    ...member.savedGarments.map((g) => Container(
+                                          margin:
+                                              const EdgeInsets.only(bottom: 8),
+                                          padding: const EdgeInsets.all(12),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFF8F7F4),
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                            border: Border.all(
+                                              color: Colors.grey.shade200,
+                                            ),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      g.garmentTypeAndModel,
+                                                      style: const TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 3),
+                                                    Text(
+                                                      'ఛాతీ: ${_valOrDash(g.measurements.chest)} · నడుము: ${_valOrDash(g.measurements.waist)} · పొడవు: ${_valOrDash(g.measurements.length)} · చేతి పొడవు: ${_valOrDash(g.measurements.sleeve)}',
+                                                      style: TextStyle(
+                                                        fontSize: 12,
+                                                        color: Colors
+                                                            .grey.shade700,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 3),
+                                                    Text(
+                                                      '₹${g.price.toStringAsFixed(0)}',
+                                                      style: const TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        color:
+                                                            Color(0xFF059669),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              IconButton(
+                                                icon: const Icon(
+                                                    Icons.edit_rounded),
+                                                onPressed: () =>
+                                                    _openEditDialog(
+                                                        customer, member, g),
+                                              ),
+                                            ],
+                                          ),
+                                        )),
+                                  ],
+                                ),
+                              )),
+                        ],
+                      ),
+                    ),
+                  )),
           ],
         );
       },
