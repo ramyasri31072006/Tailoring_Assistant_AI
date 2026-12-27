@@ -6,31 +6,34 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
+import { SupabaseClient } from '@supabase/supabase-js';
 import {
   CustomerModel,
   GarmentItem,
+  GarmentMeasurements,
   OrderCategory,
   OrderModel,
   toLocalDateIso,
 } from '../types/tailor';
 import { VoiceTextField } from './VoiceTextField';
-import {
-  AgentApiError,
-  parseDeadlineWithAgent,
-} from '../services/agentApi';
 import { parseRelativeDeadline } from '../services/deadlineParser';
+import { uploadSamplePhoto } from '../services/supabaseRepository';
 import { speakTelugu } from '../services/voiceService';
+import { AppLanguage, tr } from '../i18n/translations';
 
 interface OrderFormScreenProps {
   customers: CustomerModel[];
+  client: SupabaseClient;
+  ownerId: string;
+  lang: AppLanguage;
   onSaveOrder: (order: OrderModel, relationLabel: string) => Promise<void>;
 }
 
 const QUICK_ALTERATIONS = [
-  { label: 'జిప్ మార్పు', price: '100' },
-  { label: 'బిగింపు', price: '150' },
-  { label: 'ఫాల్ మరియు పికో', price: '150' },
-  { label: 'పొడవు తగ్గించడం', price: '120' },
+  { te: 'జిప్ మార్పు', en: 'Zip Change', price: '100' },
+  { te: 'బిగింపు', en: 'Tightening', price: '150' },
+  { te: 'ఫాల్ మరియు పికో', en: 'Fall & Pico', price: '150' },
+  { te: 'పొడవు తగ్గించడం', en: 'Length Hemming', price: '120' },
 ];
 
 function defaultDeadlineIso(daysOffset = 3): string {
@@ -44,7 +47,18 @@ function createEmptyGarment(index: number): GarmentItem {
     id: `g_${Date.now()}_${index}`,
     garmentTypeAndModel: '',
     useSampleGarment: false,
-    measurements: { chest: '', waist: '', length: '', sleeve: '' },
+    measurements: {
+      chest: '',
+      waist: '',
+      length: '',
+      sleeve: '',
+      hip: '',
+      bottomLength: '',
+      thigh: '',
+      knee: '',
+      ankle: '',
+      inseam: '',
+    },
     price: 0,
   };
 }
@@ -55,6 +69,9 @@ function parseGarmentPrice(value: string): number {
 
 export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
   customers,
+  client,
+  ownerId,
+  lang,
   onSaveOrder,
 }) => {
   const [phone, setPhone] = useState('');
@@ -64,15 +81,18 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
   const [relationLabel, setRelationLabel] = useState('స్వయం');
   const [category, setCategory] = useState<OrderCategory>('new_stitching');
 
-  const [deadlineSpoken, setDeadlineSpoken] = useState('3 రోజులు');
+  const [deadlineSpoken, setDeadlineSpoken] = useState(
+    lang === 'en' ? '3 days' : '3 రోజుల్లో'
+  );
   const [deadlineDate, setDeadlineDate] = useState(defaultDeadlineIso(3));
   const [deadlineStatus, setDeadlineStatus] = useState<string | null>(null);
-  const [deadlineLoading, setDeadlineLoading] = useState(false);
 
   const [garments, setGarments] = useState<GarmentItem[]>([
     createEmptyGarment(0),
   ]);
   const [garmentPriceDrafts, setGarmentPriceDrafts] = useState(['']);
+  const [photoUploadingIdx, setPhotoUploadingIdx] = useState<number | null>(null);
+  const [photoErrors, setPhotoErrors] = useState<Record<number, string>>({});
   const [paidAmount, setPaidAmount] = useState('0');
   const [formError, setFormError] = useState<string | null>(null);
   const [isSavingOrder, setIsSavingOrder] = useState(false);
@@ -118,35 +138,31 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
     setIsNewPerson(true);
     setSelectedMemberId(null);
     setCustomerName('');
-    setRelationLabel('కుటుంబ సభ్యులు');
+    setRelationLabel(tr(lang, 'కుటుంబ సభ్యులు', 'Family Member'));
   };
 
-  const handleParseDeadline = async (spoken: string) => {
-    if (!spoken.trim()) return;
-    setDeadlineLoading(true);
-    setDeadlineStatus(null);
-    try {
-      const localResult = parseRelativeDeadline(spoken);
-      if (localResult) {
-        setDeadlineDate(localResult.deadlineIso);
-        setDeadlineStatus(localResult.teluguConfirmation);
-        await speakTelugu(localResult.teluguConfirmation);
-        return;
+  // Deterministic local deadline parser (no AI dependency on New Order page).
+  const applyRelativeDeadline = (spoken: string, speak = false) => {
+    setDeadlineSpoken(spoken);
+    const localResult = parseRelativeDeadline(spoken);
+    if (localResult) {
+      setDeadlineDate(localResult.deadlineIso);
+      const msg =
+        lang === 'en'
+          ? `Delivery date set to ${localResult.deadlineIso}.`
+          : localResult.teluguConfirmation;
+      setDeadlineStatus(msg);
+      if (speak) {
+        void speakTelugu(msg, lang);
       }
-
-      const res = await parseDeadlineWithAgent(spoken);
-      setDeadlineDate(res.deadlineIso);
-      setDeadlineStatus(res.teluguConfirmation);
-      await speakTelugu(res.teluguConfirmation);
-    } catch (err) {
-      console.error('Unable to parse deadline:', err);
+    } else if (speak && spoken.trim()) {
       setDeadlineStatus(
-        err instanceof AgentApiError && err.status === 429
-          ? 'కృత్రిమ మేధ సేవ పరిమితి పూర్తయింది. తేదీని కింద నేరుగా ఎంచుకోండి.'
-          : 'గడువు తేదీని గుర్తించలేకపోయాము. మళ్లీ ప్రయత్నించండి.'
+        tr(
+          lang,
+          'తేదీని గుర్తించలేకపోయాము. "రేపు" లేదా "3 రోజుల్లో" అని రాయండి, లేదా క్యాలెండర్‌లో ఎంచుకోండి.',
+          'Could not parse date. Type e.g. "tomorrow" or "3 days", or pick from the calendar.'
+        )
       );
-    } finally {
-      setDeadlineLoading(false);
     }
   };
 
@@ -158,7 +174,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
 
   const updateMeasurement = (
     index: number,
-    key: 'chest' | 'waist' | 'length' | 'sleeve',
+    key: keyof GarmentMeasurements,
     value: string
   ) => {
     setGarments((prev) =>
@@ -173,22 +189,48 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
     );
   };
 
-  const handlePhotoFile = (
+  const handlePhotoFile = async (
     index: number,
     event: React.ChangeEvent<HTMLInputElement>
   ) => {
     const file = event.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        updateGarment(index, {
-          useSampleGarment: true,
-          samplePhotoUrl: reader.result,
-        });
-      }
-    };
-    reader.readAsDataURL(file);
+
+    const orderId = pendingOrderIdRef.current ?? `ord_${Date.now()}`;
+    pendingOrderIdRef.current = orderId;
+
+    setPhotoUploadingIdx(index);
+    setPhotoErrors((prev) => {
+      const next = { ...prev };
+      delete next[index];
+      return next;
+    });
+
+    try {
+      const publicUrl = await uploadSamplePhoto(client, ownerId, orderId, file);
+      updateGarment(index, {
+        useSampleGarment: true,
+        samplePhotoUrl: publicUrl,
+      });
+    } catch (err) {
+      console.error('Photo upload failed:', err);
+      const raw = err instanceof Error ? err.message : String(err);
+      const msg = raw.toLowerCase().includes('bucket')
+        ? tr(
+            lang,
+            'Supabase లో "sample-photos" స్టోరేజ్ బకెట్ లేదు. దయచేసి Storage SQL ను అమలు చేయండి.',
+            'Supabase Storage bucket "sample-photos" is missing. Please run the Storage SQL migration.'
+          )
+        : tr(
+            lang,
+            `ఫోటోను అప్‌లోడ్ చేయలేకపోయాము: ${raw}`,
+            `Could not upload photo: ${raw}`
+          );
+      setPhotoErrors((prev) => ({ ...prev, [index]: msg }));
+    } finally {
+      setPhotoUploadingIdx(null);
+      event.target.value = '';
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -198,18 +240,32 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
 
     if (normalizedPhone.length !== 10) {
       setFormError(
-        'దయచేసి సరైన పది అంకెల ఫోన్ నంబర్ నమోదు చేయండి.'
+        tr(
+          lang,
+          'దయచేసి సరైన పది అంకెల ఫోన్ నంబర్ నమోదు చేయండి.',
+          'Please enter a valid 10-digit mobile number.'
+        )
       );
       return;
     }
     if (!customerName.trim()) {
       setFormError(
-        'దయచేసి కస్టమర్ పేరు నమోదు చేయండి.'
+        tr(
+          lang,
+          'దయచేసి కస్టమర్ పేరు నమోదు చేయండి.',
+          'Please enter the customer name.'
+        )
       );
       return;
     }
     if (garments.some((garment) => !garment.garmentTypeAndModel.trim())) {
-      setFormError('ప్రతి బట్టకు రకం లేదా పేరు నమోదు చేయండి.');
+      setFormError(
+        tr(
+          lang,
+          'ప్రతి బట్టకు రకం లేదా పేరు నమోదు చేయండి.',
+          'Please enter a type or name for every garment.'
+        )
+      );
       return;
     }
 
@@ -240,10 +296,21 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
     try {
       await onSaveOrder(newOrder, relationLabel);
       pendingOrderIdRef.current = null;
-      await speakTelugu(`${customerName} గారి ఆర్డర్ సేవ్ చేయబడింది.`);
+      await speakTelugu(
+        lang === 'en'
+          ? `Order saved for ${customerName}.`
+          : `${customerName} గారి ఆర్డర్ సేవ్ చేయబడింది.`,
+        lang
+      );
     } catch (err) {
       console.error('Unable to save order:', err);
-      setFormError('ఆర్డర్‌ను భద్రపరచలేకపోయాము. మళ్లీ ప్రయత్నించండి.');
+      setFormError(
+        tr(
+          lang,
+          'ఆర్డర్‌ను భద్రపరచలేకపోయాము. మళ్లీ ప్రయత్నించండి.',
+          'Could not save order. Please try again.'
+        )
+      );
     } finally {
       submitInProgressRef.current = false;
       setIsSavingOrder(false);
@@ -257,15 +324,16 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
-      {/* Section 1: Customer Lookup & Family Profiles */}
+      {/* Section 1: Customer Details */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-telugu text-lg font-bold text-[#141824]">
-            1. కస్టమర్ వివరాలు
+            {tr(lang, '1. కస్టమర్ వివరాలు', '1. Customer Details')}
           </h2>
           {matchedCustomer && (
             <span className="text-xs font-bold text-emerald-700">
-              {matchedCustomer.familyMembers.length} కుటుంబ సభ్యులు
+              {matchedCustomer.familyMembers.length}{' '}
+              {tr(lang, 'కుటుంబ సభ్యులు', 'family members')}
             </span>
           )}
         </div>
@@ -280,6 +348,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
             placeholder="9848012345"
             inputMode="tel"
             mono
+            lang={lang}
             quickVoiceExamples={['9848012345', '9912345678']}
           />
 
@@ -288,17 +357,21 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
             onChange={setCustomerName}
             teluguLabel="కస్టమర్ పేరు"
             englishLabel="Customer Name"
-            placeholder="ఉదా: లక్ష్మి"
+            placeholder={tr(lang, 'ఉదా: లక్ష్మి', 'e.g. Lakshmi')}
+            lang={lang}
           />
         </div>
 
-        {/* Multi-Family Profile Selector */}
         {matchedCustomer && (
           <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3.5">
             <div className="flex items-center gap-2 text-xs font-bold text-indigo-900">
               <Users className="h-4 w-4" />
               <span>
-                ఈ నంబర్‌పై ఉన్న కుటుంబ సభ్యులు · {matchedCustomer.phone}
+                {tr(
+                  lang,
+                  `ఈ నంబర్‌పై ఉన్న కుటుంబ సభ్యులు · ${matchedCustomer.phone}`,
+                  `Family members on ${matchedCustomer.phone}`
+                )}
               </span>
             </div>
             <div className="mt-2.5 flex flex-wrap gap-2">
@@ -330,7 +403,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
                 }`}
               >
                 <UserPlus className="h-4 w-4" />
-                <span>+ కొత్త వ్యక్తి</span>
+                <span>{tr(lang, 'కొత్త వ్యక్తి', 'New Person')}</span>
               </button>
             </div>
           </div>
@@ -339,7 +412,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
         {/* Order Category Toggle */}
         <div className="space-y-2 pt-1">
           <span className="block font-telugu text-sm font-bold text-[#141824]">
-            పని రకం
+            {tr(lang, 'పని రకం', 'Order Type')}
           </span>
           <div className="grid grid-cols-2 gap-3">
             <button
@@ -351,7 +424,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
                   : 'border-slate-300 bg-slate-50 text-[#141824] hover:bg-slate-100'
               }`}
             >
-              కొత్త కుట్టు
+              {tr(lang, 'కొత్త కుట్టు', 'New Stitching')}
             </button>
             <button
               type="button"
@@ -362,71 +435,67 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
                   : 'border-slate-300 bg-slate-50 text-[#141824] hover:bg-slate-100'
               }`}
             >
-              మార్పులు
+              {tr(lang, 'మార్పులు', 'Alteration')}
             </button>
           </div>
 
           {category === 'alteration' && (
             <div className="flex flex-wrap gap-2 pt-1">
-              {QUICK_ALTERATIONS.map((alt) => (
-                <button
-                  key={alt.label}
-                  type="button"
-                  onClick={() => {
-                    updateGarment(0, {
-                      garmentTypeAndModel: alt.label,
-                      alterationType: alt.label,
-                      price: Number(alt.price),
-                    });
-                    setGarmentPriceDrafts((previous) =>
-                      previous.map((price, index) =>
-                        index === 0 ? alt.price : price
-                      )
-                    );
-                  }}
-                  className="min-h-[40px] rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-950 hover:bg-amber-100"
-                >
-                  + {alt.label} (₹{alt.price})
-                </button>
-              ))}
+              {QUICK_ALTERATIONS.map((alt) => {
+                const label = lang === 'en' ? alt.en : alt.te;
+                return (
+                  <button
+                    key={alt.en}
+                    type="button"
+                    onClick={() => {
+                      updateGarment(0, {
+                        garmentTypeAndModel: label,
+                        alterationType: label,
+                        price: Number(alt.price),
+                      });
+                      setGarmentPriceDrafts((previous) =>
+                        previous.map((price, index) =>
+                          index === 0 ? alt.price : price
+                        )
+                      );
+                    }}
+                    className="min-h-[40px] rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-950 hover:bg-amber-100"
+                  >
+                    + {label} (₹{alt.price})
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
 
-        {/* Deadline with Gemini AI Phrase Parser + Date Picker */}
+        {/* Local Deterministic Deadline Parser + Calendar (NO AI!) */}
         <div className="grid grid-cols-1 gap-4 pt-1 md:grid-cols-2">
           <div>
             <VoiceTextField
               value={deadlineSpoken}
-              onChange={setDeadlineSpoken}
-              onVoiceCompleted={handleParseDeadline}
-              teluguLabel="ఇవ్వాల్సిన తేదీ ఎప్పుడు? మాటతో చెప్పండి"
-              englishLabel="గడువు తేదీ"
-              placeholder='ఉదా: "3 రోజుల్లో", "రేపు"'
-              quickVoiceExamples={['రేపు', '3 రోజుల్లో', 'వచ్చే వారం']}
+              onChange={(val) => applyRelativeDeadline(val, false)}
+              onVoiceCompleted={(val) => applyRelativeDeadline(val, true)}
+              teluguLabel="ఇవ్వాల్సిన తేదీ (ఉదా: 3 రోజుల్లో)"
+              englishLabel="Delivery In (e.g. 3 days)"
+              placeholder={tr(lang, 'ఉదా: "3 రోజుల్లో", "రేపు"', 'e.g. "tomorrow", "3 days"')}
+              lang={lang}
+              quickVoiceExamples={
+                lang === 'en'
+                  ? ['tomorrow', '3 days', 'next week']
+                  : ['రేపు', '3 రోజుల్లో', 'వచ్చే వారం']
+              }
             />
-            <div className="mt-2 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => handleParseDeadline(deadlineSpoken)}
-                disabled={deadlineLoading}
-                className="min-h-[40px] rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800"
-              >
-                {deadlineLoading
-                  ? 'లెక్కిస్తోంది...'
-                  : 'చెప్పిన తేదీని గుర్తించు'}
-              </button>
-              {deadlineStatus && (
-                <span className="text-xs font-semibold text-indigo-800">
-                  {deadlineStatus}
-                </span>
-              )}
-            </div>
+            {deadlineStatus && (
+              <p className="mt-2 text-xs font-semibold text-emerald-800">
+                {deadlineStatus}
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">
             <label className="block font-telugu text-[15px] font-bold text-[#141824]">
-              ఖచ్చితమైన గడువు తేదీ
+              {tr(lang, 'ఖచ్చితమైన గడువు తేదీ', 'Exact Delivery Date')}
             </label>
             <input
               type="date"
@@ -438,15 +507,19 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
         </div>
       </section>
 
-      {/* Section 2: Dynamic Multi-Garment Builder */}
+      {/* Section 2: Multi-Garment Builder (Upper + Bottom Measurements) */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-telugu text-lg font-bold text-[#141824]">
-              2. బట్టల వివరాలు
+              {tr(lang, '2. బట్టల వివరాలు', '2. Garment Details')}
             </h2>
             <p className="text-xs text-slate-600">
-              ప్రతి బట్ట వివరాన్ని విడిగా నమోదు చేయండి.
+              {tr(
+                lang,
+                'పై మరియు బాటమ్ బట్టల కొలతలను విడిగా నమోదు చేయండి.',
+                'Enter upper and bottom garment measurements separately.'
+              )}
             </p>
           </div>
           <p
@@ -454,11 +527,10 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
             aria-atomic="true"
             className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 font-mono-num text-sm font-bold text-emerald-800"
           >
-            మొత్తం ధర: ₹{totalOrderPrice}
+            {tr(lang, 'మొత్తం ధర', 'Total')}: ₹{totalOrderPrice}
           </p>
         </div>
 
-        {/* Isolated Garment Cards */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {garments.map((g, idx) => (
             <div
@@ -467,21 +539,19 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
             >
               <div className="flex items-center justify-between">
                 <h3 className="font-telugu text-base font-bold text-[#141824]">
-                  బట్ట సంఖ్య {idx + 1}
+                  {tr(lang, `బట్ట సంఖ్య ${idx + 1}`, `Garment #${idx + 1}`)}
                 </h3>
                 {garments.length > 1 && (
                   <button
                     type="button"
                     onClick={() => {
-                      setGarments((prev) =>
-                        prev.filter((_, i) => i !== idx)
-                      );
+                      setGarments((prev) => prev.filter((_, i) => i !== idx));
                       setGarmentPriceDrafts((prev) =>
                         prev.filter((_, i) => i !== idx)
                       );
                     }}
                     className="flex h-10 w-10 items-center justify-center rounded-lg text-red-600 hover:bg-red-50"
-                    title="తొలగించు"
+                    title={tr(lang, 'తొలగించు', 'Remove')}
                   >
                     <Trash2 className="h-5 w-5" />
                   </button>
@@ -494,11 +564,16 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
                   updateGarment(idx, { garmentTypeAndModel: val })
                 }
                 teluguLabel="బట్ట రకం & మోడల్"
-                englishLabel="బట్ట రకం మరియు రూపం"
-                placeholder={`${idx + 1}. బ్లౌజు పూర్తి చేతులతో`}
+                englishLabel="Garment Type & Model"
+                placeholder={tr(
+                  lang,
+                  `${idx + 1}. బ్లౌజ్ / డ్రెస్ / ప్యాంట్`,
+                  `${idx + 1}. Blouse / Dress / Pant`
+                )}
+                lang={lang}
               />
 
-              {/* Measurement Mode Switch */}
+              {/* Mode Switch */}
               <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1">
                 <button
                   type="button"
@@ -511,7 +586,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
                       : 'text-slate-600 hover:text-[#141824]'
                   }`}
                 >
-                  కొలతలు
+                  {tr(lang, 'కొలతలు', 'Measurements')}
                 </button>
                 <button
                   type="button"
@@ -522,7 +597,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
                       : 'text-slate-600 hover:text-[#141824]'
                   }`}
                 >
-                  పాత బట్ట ఇచ్చారు
+                  {tr(lang, 'పాత బట్ట ఇచ్చారు', 'Sample Garment')}
                 </button>
               </div>
 
@@ -530,62 +605,162 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
                 <div className="space-y-3 rounded-xl border border-dashed border-indigo-300 bg-indigo-50/40 p-4">
                   <label className="flex min-h-[52px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#1E3A8A] px-4 py-3 text-sm font-bold text-white hover:bg-[#172D6E]">
                     <Camera className="h-5 w-5" />
-                    <span>నమూనా బట్ట ఫోటో తీయండి</span>
+                    <span>
+                      {photoUploadingIdx === idx
+                        ? tr(lang, 'అప్‌లోడ్ అవుతోంది...', 'Uploading...')
+                        : tr(lang, 'నమూనా బట్ట ఫోటో తీయండి', 'Upload Sample Photo')}
+                    </span>
                     <input
                       type="file"
                       accept="image/*"
                       capture="environment"
+                      disabled={photoUploadingIdx === idx}
                       onChange={(e) => handlePhotoFile(idx, e)}
                       className="sr-only"
                     />
                   </label>
+                  {photoErrors[idx] && (
+                    <p
+                      role="alert"
+                      className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800"
+                    >
+                      {photoErrors[idx]}
+                    </p>
+                  )}
                   {g.samplePhotoUrl && (
                     <img
                       src={g.samplePhotoUrl}
-                      alt="నమూనా బట్ట"
+                      alt={tr(lang, 'నమూనా బట్ట', 'Sample garment')}
                       referrerPolicy="no-referrer"
                       className="h-40 w-full rounded-xl object-cover border border-slate-200"
                     />
                   )}
                 </div>
               ) : (
-                <div className="grid grid-cols-2 gap-3">
-                  <VoiceTextField
-                    value={g.measurements.chest}
-                    onChange={(v) => updateMeasurement(idx, 'chest', v)}
-                    teluguLabel="ఛాతీ"
-                    englishLabel="ఛాతీ"
-                    placeholder="36"
-                    inputMode="decimal"
-                    mono
-                  />
-                  <VoiceTextField
-                    value={g.measurements.waist}
-                    onChange={(v) => updateMeasurement(idx, 'waist', v)}
-                    teluguLabel="నడుము"
-                    englishLabel="నడుము"
-                    placeholder="30"
-                    inputMode="decimal"
-                    mono
-                  />
-                  <VoiceTextField
-                    value={g.measurements.length}
-                    onChange={(v) => updateMeasurement(idx, 'length', v)}
-                    teluguLabel="పొడవు"
-                    englishLabel="పొడవు"
-                    placeholder="14.5"
-                    inputMode="decimal"
-                    mono
-                  />
-                  <VoiceTextField
-                    value={g.measurements.sleeve}
-                    onChange={(v) => updateMeasurement(idx, 'sleeve', v)}
-                    teluguLabel="చేతి పొడవు"
-                    englishLabel="చేతి పొడవు"
-                    placeholder="10"
-                    inputMode="decimal"
-                    mono
-                  />
+                <div className="space-y-4">
+                  {/* Upper-body Measurements */}
+                  <div className="space-y-2">
+                    <p className="text-xs font-bold uppercase tracking-wide text-[#1E3A8A]">
+                      {tr(lang, 'పై బట్ట కొలతలు (టాప్ / బ్లౌజ్)', 'Upper Measurements (Top / Blouse)')}
+                    </p>
+                    <div className="grid grid-cols-2 gap-3">
+                      <VoiceTextField
+                        value={g.measurements.chest}
+                        onChange={(v) => updateMeasurement(idx, 'chest', v)}
+                        teluguLabel="ఛాతీ"
+                        englishLabel="Chest"
+                        placeholder="36"
+                        inputMode="decimal"
+                        mono
+                        lang={lang}
+                      />
+                      <VoiceTextField
+                        value={g.measurements.waist}
+                        onChange={(v) => updateMeasurement(idx, 'waist', v)}
+                        teluguLabel="నడుము"
+                        englishLabel="Waist"
+                        placeholder="30"
+                        inputMode="decimal"
+                        mono
+                        lang={lang}
+                      />
+                      <VoiceTextField
+                        value={g.measurements.length}
+                        onChange={(v) => updateMeasurement(idx, 'length', v)}
+                        teluguLabel="పొడవు"
+                        englishLabel="Length"
+                        placeholder="14.5"
+                        inputMode="decimal"
+                        mono
+                        lang={lang}
+                      />
+                      <VoiceTextField
+                        value={g.measurements.sleeve}
+                        onChange={(v) => updateMeasurement(idx, 'sleeve', v)}
+                        teluguLabel="చేతి పొడవు"
+                        englishLabel="Sleeve"
+                        placeholder="10"
+                        inputMode="decimal"
+                        mono
+                        lang={lang}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Bottom-wear Measurements */}
+                  <div className="space-y-2 border-t border-slate-200 pt-3">
+                    <p className="text-xs font-bold uppercase tracking-wide text-teal-800">
+                      {tr(
+                        lang,
+                        'బాటమ్ కొలతలు (ప్యాంట్ / సల్వార్ / లెహెంగా)',
+                        'Bottom Measurements (Pant / Salwar / Lehenga)'
+                      )}
+                    </p>
+                    <div className="grid grid-cols-2 gap-3">
+                      <VoiceTextField
+                        value={g.measurements.hip ?? ''}
+                        onChange={(v) => updateMeasurement(idx, 'hip', v)}
+                        teluguLabel="హిప్"
+                        englishLabel="Hip"
+                        placeholder="38"
+                        inputMode="decimal"
+                        mono
+                        lang={lang}
+                      />
+                      <VoiceTextField
+                        value={g.measurements.bottomLength ?? ''}
+                        onChange={(v) =>
+                          updateMeasurement(idx, 'bottomLength', v)
+                        }
+                        teluguLabel="బాటమ్ పొడవు"
+                        englishLabel="Bottom Length"
+                        placeholder="39"
+                        inputMode="decimal"
+                        mono
+                        lang={lang}
+                      />
+                      <VoiceTextField
+                        value={g.measurements.thigh ?? ''}
+                        onChange={(v) => updateMeasurement(idx, 'thigh', v)}
+                        teluguLabel="తొడ"
+                        englishLabel="Thigh"
+                        placeholder="22"
+                        inputMode="decimal"
+                        mono
+                        lang={lang}
+                      />
+                      <VoiceTextField
+                        value={g.measurements.knee ?? ''}
+                        onChange={(v) => updateMeasurement(idx, 'knee', v)}
+                        teluguLabel="మోకాలు"
+                        englishLabel="Knee"
+                        placeholder="15"
+                        inputMode="decimal"
+                        mono
+                        lang={lang}
+                      />
+                      <VoiceTextField
+                        value={g.measurements.ankle ?? ''}
+                        onChange={(v) => updateMeasurement(idx, 'ankle', v)}
+                        teluguLabel="అంకుల్ / మోరి"
+                        englishLabel="Ankle / Opening"
+                        placeholder="12"
+                        inputMode="decimal"
+                        mono
+                        lang={lang}
+                      />
+                      <VoiceTextField
+                        value={g.measurements.inseam ?? ''}
+                        onChange={(v) => updateMeasurement(idx, 'inseam', v)}
+                        teluguLabel="ఇన్‌సీమ్ / క్రాచ్"
+                        englishLabel="Inseam / Crotch"
+                        placeholder="28"
+                        inputMode="decimal"
+                        mono
+                        lang={lang}
+                      />
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -601,10 +776,11 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
                   updateGarment(idx, { price: parseGarmentPrice(price) });
                 }}
                 teluguLabel="కుట్టు ధర (₹)"
-                englishLabel="కుట్టు ధర"
+                englishLabel="Stitching Price (₹)"
                 placeholder="650"
                 inputMode="numeric"
                 mono
+                lang={lang}
               />
             </div>
           ))}
@@ -619,7 +795,7 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
           className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-white px-4 py-3 text-sm font-bold text-[#141824] hover:border-slate-400 hover:bg-slate-50"
         >
           <Plus className="h-5 w-5" />
-          <span>+ మరో బట్ట జోడించు</span>
+          <span>{tr(lang, 'మరో బట్ట జోడించు', 'Add Another Garment')}</span>
         </button>
       </section>
 
@@ -630,23 +806,30 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
             value={paidAmount}
             onChange={(v) => setPaidAmount(v.replace(/[^\d.]/g, ''))}
             teluguLabel="ముందస్తు చెల్లింపు (₹)"
-            englishLabel="ముందస్తు చెల్లింపు"
+            englishLabel="Advance Paid (₹)"
             placeholder="0"
             inputMode="numeric"
             mono
+            lang={lang}
           />
 
           <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 flex items-center justify-between">
             <div>
               <p className="text-xs font-semibold text-slate-600">
-                మొత్తం బిల్లు · {garments.length} బట్టలు
+                {tr(
+                  lang,
+                  `మొత్తం బిల్లు · ${garments.length} బట్టలు`,
+                  `Total Bill · ${garments.length} items`
+                )}
               </p>
               <p className="font-mono-num text-2xl font-bold text-[#141824]">
                 ₹{totalOrderPrice}
               </p>
             </div>
             <div className="text-right">
-              <p className="text-xs font-semibold text-slate-600">బాకీ</p>
+              <p className="text-xs font-semibold text-slate-600">
+                {tr(lang, 'బాకీ', 'Balance')}
+              </p>
               <p className="font-mono-num text-lg font-bold text-amber-700">
                 ₹{Math.max(0, totalOrderPrice - (Number(paidAmount) || 0))}
               </p>
@@ -665,7 +848,11 @@ export const OrderFormScreen: React.FC<OrderFormScreenProps> = ({
           disabled={isSavingOrder}
           className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-xl bg-[#141824] px-6 py-3.5 text-base font-bold text-white hover:bg-slate-800 active:scale-[0.99] transition-all"
         >
-          <span>{isSavingOrder ? 'భద్రపరుస్తున్నాము...' : 'ఆర్డర్ భద్రపరచండి'}</span>
+          <span>
+            {isSavingOrder
+              ? tr(lang, 'భద్రపరుస్తున్నాము...', 'Saving...')
+              : tr(lang, 'ఆర్డర్ భద్రపరచండి', 'Save Order')}
+          </span>
         </button>
       </section>
     </form>

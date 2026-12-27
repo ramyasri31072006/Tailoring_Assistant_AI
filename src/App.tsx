@@ -24,6 +24,12 @@ import {
   saveOrder,
   saveOrderAndCustomer,
 } from './services/supabaseRepository';
+import {
+  AppLanguage,
+  getSavedLanguage,
+  saveLanguage,
+  tr,
+} from './i18n/translations';
 
 type TabId = 'dashboard' | 'new_order' | 'customers' | 'income';
 
@@ -108,6 +114,7 @@ function TailorAssistantApp({
   userId: string;
 }) {
   const [activeTab, setActiveTab] = useState<TabId>('dashboard');
+  const [lang, setLang] = useState<AppLanguage>(() => getSavedLanguage());
   const [orders, setOrders] = useState<OrderModel[]>([]);
   const [customers, setCustomers] = useState<CustomerModel[]>([]);
   const [dataLoading, setDataLoading] = useState(true);
@@ -115,6 +122,12 @@ function TailorAssistantApp({
   const [reloadToken, setReloadToken] = useState(0);
 
   const [appStatus, setAppStatus] = useState<string | null>(null);
+
+  const toggleLanguage = () => {
+    const next: AppLanguage = lang === 'te' ? 'en' : 'te';
+    setLang(next);
+    saveLanguage(next);
+  };
 
   const handleSignOut = async () => {
     const { error } = await client.auth.signOut();
@@ -233,27 +246,27 @@ function TailorAssistantApp({
 
   const navItems: Array<{
     id: TabId;
-    telugu: string;
+    label: string;
     icon: React.ReactNode;
   }> = [
     {
       id: 'dashboard',
-      telugu: 'ప్రాధాన్యత',
+      label: tr(lang, 'ప్రాధాన్యత', 'Priority'),
       icon: <LayoutDashboard className="h-5 w-5" />,
     },
     {
       id: 'new_order',
-      telugu: 'కొత్త ఆర్డర్',
+      label: tr(lang, 'కొత్త ఆర్డర్', 'New Order'),
       icon: <PlusCircle className="h-5 w-5" />,
     },
     {
       id: 'customers',
-      telugu: 'కస్టమర్లు',
+      label: tr(lang, 'కస్టమర్లు', 'Customers'),
       icon: <Users className="h-5 w-5" />,
     },
     {
       id: 'income',
-      telugu: 'ఆదాయం',
+      label: tr(lang, 'ఆదాయం', 'Income'),
       icon: <IndianRupee className="h-5 w-5" />,
     },
   ];
@@ -291,7 +304,7 @@ function TailorAssistantApp({
             }}
             className="font-telugu text-lg font-bold tracking-tight text-[#141824] whitespace-nowrap shrink-0"
           >
-            టైలర్ అసిస్టెంట్
+            {tr(lang, 'టైలర్ అసిస్టెంట్', 'Tailor Assistant')}
           </a>
 
           <nav className="hidden md:flex items-center gap-6">
@@ -308,20 +321,28 @@ function TailorAssistantApp({
                       : 'border-transparent text-slate-600 hover:text-[#141824]'
                   }`}
                 >
-                  {item.telugu}
+                  {item.label}
                 </button>
               );
             })}
           </nav>
 
-          <div className="flex items-center shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={toggleLanguage}
+              aria-label={tr(lang, 'Switch to English', 'తెలుగుకు మార్చండి')}
+              className="min-h-[38px] rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-bold text-[#1E3A8A] hover:bg-indigo-50"
+            >
+              {lang === 'te' ? 'EN' : 'తెలుగు'}
+            </button>
             <button
               type="button"
               onClick={handleSignOut}
-              className="mr-2 flex min-h-[40px] items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100"
+              className="flex min-h-[40px] items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100"
             >
               <LogOut className="h-4 w-4" />
-              <span>నిష్క్రమించండి</span>
+              <span className="hidden sm:inline">{tr(lang, 'నిష్క్రమించండి', 'Sign out')}</span>
             </button>
           </div>
         </div>
@@ -345,6 +366,7 @@ function TailorAssistantApp({
         {activeTab === 'dashboard' && (
           <PriorityDashboard
             orders={orders}
+            lang={lang}
             onCompleteOrder={handleCompleteOrder}
             onPickupOrder={handlePickupOrder}
           />
@@ -353,6 +375,9 @@ function TailorAssistantApp({
         {activeTab === 'new_order' && (
           <OrderFormScreen
             customers={customers}
+            client={client}
+            ownerId={userId}
+            lang={lang}
             onSaveOrder={handleSaveOrder}
           />
         )}
@@ -360,6 +385,7 @@ function TailorAssistantApp({
         {activeTab === 'customers' && (
           <CustomerEditScreen
             customers={customers}
+            lang={lang}
             onUpdateCustomer={handleUpdateCustomer}
           />
         )}
@@ -367,6 +393,7 @@ function TailorAssistantApp({
         {activeTab === 'income' && (
           <IncomeDashboard
             orders={orders}
+            lang={lang}
           />
         )}
       </main>
@@ -389,7 +416,7 @@ function TailorAssistantApp({
             >
               {item.icon}
               <span className="font-telugu text-[10px] font-bold leading-tight truncate max-w-full">
-                {item.telugu}
+                {item.label}
               </span>
             </button>
           );

@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../models/order_model.dart';
+import '../services/app_language.dart';
 import '../services/supabase_service.dart';
 import '../services/gemini_agent_service.dart';
 import '../services/notification_service.dart';
@@ -10,12 +11,14 @@ class PriorityDashboardScreen extends StatefulWidget {
   final SupabaseService supabaseService;
   final GeminiAgentService geminiService;
   final VoiceService voiceService;
+  final AppLanguage lang;
 
   const PriorityDashboardScreen({
     super.key,
     required this.supabaseService,
     required this.geminiService,
     required this.voiceService,
+    this.lang = AppLanguage.te,
   });
 
   @override
@@ -24,13 +27,15 @@ class PriorityDashboardScreen extends StatefulWidget {
 }
 
 class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
-  String _filter = 'all'; // 'all' | 'new_stitching' | 'alteration'
+  String _filter = 'all';
   bool _briefingLoading = false;
   bool _isSpeakingBriefing = false;
   String? _briefingText;
   String? _briefingError;
   final Set<String> _completingOrderIds = {};
   final Set<String> _pickingUpOrderIds = {};
+
+  AppLanguage get _lang => widget.lang;
 
   Future<void> _handleMorningBriefing(
     int redCount,
@@ -48,23 +53,35 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
       _briefingLoading = true;
     });
     try {
-      final aiText = await widget.geminiService
-          .generateMorningBriefing(widget.supabaseService.activeOrdersSorted);
-      final fullSpeech =
-          'ఆర్డర్ల సంఖ్యలు: అత్యవసర ఆర్డర్లు $redCount. త్వరలో ఇవ్వాల్సిన ఆర్డర్లు $yellowCount. తర్వాత ఇవ్వాల్సిన ఆర్డర్లు $greenCount. $aiText';
+      String speechText;
+      if (_lang == AppLanguage.en) {
+        final pending = widget.supabaseService.activeOrdersSorted;
+        final topNames = pending.take(2).map((o) => o.customerName).join(', ');
+        speechText = pending.isEmpty
+            ? 'Good morning! You have no pending orders right now.'
+            : 'Order counts: $redCount urgent, $yellowCount due soon, $greenCount later. Please prioritize $topNames first.';
+      } else {
+        final aiText = await widget.geminiService
+            .generateMorningBriefing(widget.supabaseService.activeOrdersSorted);
+        speechText =
+            'ఆర్డర్ల సంఖ్యలు: అత్యవసర ఆర్డర్లు $redCount. త్వరలో ఇవ్వాల్సిన ఆర్డర్లు $yellowCount. తర్వాత ఇవ్వాల్సిన ఆర్డర్లు $greenCount. $aiText';
+      }
       if (!mounted) return;
       setState(() {
-        _briefingText = fullSpeech;
+        _briefingText = speechText;
         _briefingLoading = false;
         _isSpeakingBriefing = true;
       });
-      await widget.voiceService.speakTelugu(fullSpeech);
+      await widget.voiceService.speakTelugu(speechText, lang: _lang);
     } catch (error) {
       debugPrint('Unable to generate morning briefing: $error');
       if (mounted) {
         setState(() {
-          _briefingError =
-              'ఉదయపు వివరాలను తెచ్చుకోలేకపోయాము. మళ్లీ ప్రయత్నించండి.';
+          _briefingError = tr(
+            _lang,
+            'ఉదయపు వివరాలను తెచ్చుకోలేకపోయాము. మళ్లీ ప్రయత్నించండి.',
+            'Could not load morning briefing. Please try again.',
+          );
         });
       }
     } finally {
@@ -78,11 +95,20 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
   }
 
   Future<void> _sendWhatsApp(OrderModel order) async {
-    final opened = await NotificationService.sendWhatsAppCompletionAlert(order);
+    final opened = await NotificationService.sendWhatsAppCompletionAlert(
+      order,
+      lang: _lang,
+    );
     if (!opened && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('వాట్సాప్ సందేశాన్ని తెరవలేకపోయాము.'),
+        SnackBar(
+          content: Text(
+            tr(
+              _lang,
+              'వాట్సాప్ సందేశాన్ని తెరవలేకపోయాము.',
+              'Could not open WhatsApp.',
+            ),
+          ),
         ),
       );
     }
@@ -97,7 +123,10 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
       if (completed == null) return;
       try {
         await widget.voiceService.speakTelugu(
-          '${completed.customerName} గారి కుట్టు పని పూర్తయింది. వాట్సాప్ సందేశం పంపడానికి సిద్ధంగా ఉంది.',
+          _lang == AppLanguage.en
+              ? 'Order completed for ${completed.customerName}. Ready to send WhatsApp message.'
+              : '${completed.customerName} గారి కుట్టు పని పూర్తయింది. వాట్సాప్ సందేశం పంపడానికి సిద్ధంగా ఉంది.',
+          lang: _lang,
         );
       } catch (error) {
         debugPrint('Unable to speak order completion: $error');
@@ -106,12 +135,14 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('కుట్టడం పూర్తయింది'),
-          content: Text(NotificationService.buildWhatsAppMessage(completed)),
+          title: Text(tr(_lang, 'కుట్టడం పూర్తయింది', 'Order Completed')),
+          content: Text(
+            NotificationService.buildWhatsAppMessage(completed, lang: _lang),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('మూసివేయి'),
+              child: Text(tr(_lang, 'మూసివేయి', 'Close')),
             ),
             FilledButton.icon(
               onPressed: () async {
@@ -122,7 +153,9 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
                 backgroundColor: const Color(0xFF059669),
               ),
               icon: const Icon(Icons.chat_rounded),
-              label: const Text('వాట్సాప్ సమాచారం పంపండి'),
+              label: Text(
+                tr(_lang, 'వాట్సాప్ సమాచారం పంపండి', 'Send WhatsApp'),
+              ),
             ),
           ],
         ),
@@ -131,8 +164,14 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
       debugPrint('Unable to complete order: $error');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('ఆర్డర్ పూర్తయినట్లు నమోదు చేయలేకపోయాము.'),
+          SnackBar(
+            content: Text(
+              tr(
+                _lang,
+                'ఆర్డర్ పూర్తయినట్లు నమోదు చేయలేకపోయాము.',
+                'Could not mark order completed.',
+              ),
+            ),
           ),
         );
       }
@@ -149,13 +188,15 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
       final pickedUp =
           await widget.supabaseService.markOrderPickedUp(order.id);
       if (pickedUp == null) {
-        throw StateError('తీసుకెళ్లిన ఆర్డర్ కనుగొనబడలేదు.');
+        throw StateError('Order not found');
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              '${pickedUp.customerName} గారు బట్టను తీసుకెళ్లారు. ₹${pickedUp.totalPrice.toStringAsFixed(0)} ఆదాయంలో చేరింది.',
+              _lang == AppLanguage.en
+                  ? '${pickedUp.customerName} picked up the order. ₹${pickedUp.totalPrice.toStringAsFixed(0)} added to income.'
+                  : '${pickedUp.customerName} గారు బట్టను తీసుకెళ్లారు. ₹${pickedUp.totalPrice.toStringAsFixed(0)} ఆదాయంలో చేరింది.',
             ),
           ),
         );
@@ -166,9 +207,11 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              error.toString().contains('picked_up_at')
-                  ? 'తీసుకెళ్లిన తేదీ నమోదు కోసం Supabase లో కొత్త డేటాబేస్ మార్పును అమలు చేయండి.'
-                  : 'తీసుకెళ్లిన వివరాన్ని భద్రపరచలేకపోయాము.',
+              tr(
+                _lang,
+                'తీసుకెళ్లిన వివరాన్ని భద్రపరచలేకపోయాము.',
+                'Could not save pickup status.',
+              ),
             ),
           ),
         );
@@ -203,10 +246,12 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
 
   String _urgencyLabel(OrderModel order) {
     final days = order.daysRemaining;
-    if (days < 0) return 'ఆలస్యం · ${days.abs()} రోజులు';
-    if (days == 0) return 'ఈరోజు ఇవ్వాలి';
-    if (days == 1) return 'రేపు ఇవ్వాలి';
-    return '$days రోజుల్లో ఇవ్వాలి';
+    if (days < 0) {
+      return tr(_lang, 'ఆలస్యం · ${days.abs()} రోజులు', 'Overdue · ${days.abs()}d');
+    }
+    if (days == 0) return tr(_lang, 'ఈరోజు ఇవ్వాలి', 'Due Today');
+    if (days == 1) return tr(_lang, 'రేపు ఇవ్వాలి', 'Due Tomorrow');
+    return tr(_lang, '$days రోజుల్లో ఇవ్వాలి', 'In $days days');
   }
 
   Widget _buildSampleThumbnail(String samplePath) {
@@ -274,7 +319,6 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
           children: [
-            // Morning Briefing Banner (matches Web app)
             Container(
               decoration: BoxDecoration(
                 color: const Color(0xFF1E3A8A),
@@ -317,9 +361,13 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'ఉదయం వివరాలు వినండి',
-                              style: TextStyle(
+                            Text(
+                              tr(
+                                _lang,
+                                'ఉదయం వివరాలు వినండి',
+                                'Morning Briefing',
+                              ),
+                              style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 17,
                                 fontWeight: FontWeight.w700,
@@ -327,7 +375,11 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              'అత్యవసరం $redCount · త్వరలో ఇవ్వాల్సినవి $yellowCount · తర్వాత ఇవ్వాల్సినవి $greenCount',
+                              tr(
+                                _lang,
+                                'అత్యవసరం $redCount · త్వరలో ఇవ్వాల్సినవి $yellowCount · తర్వాత ఇవ్వాల్సినవి $greenCount',
+                                'Urgent $redCount · Soon $yellowCount · Later $greenCount',
+                              ),
                               style: const TextStyle(
                                 color: Color(0xFFDBEAFE),
                                 fontSize: 12,
@@ -359,10 +411,14 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
                       ),
                       child: Text(
                         _briefingLoading
-                            ? 'సిద్ధం అవుతోంది...'
+                            ? tr(_lang, 'సిద్ధం అవుతోంది...', 'Loading...')
                             : _isSpeakingBriefing
-                                ? 'ఆపండి'
-                                : 'వివరాలు వినిపించు',
+                                ? tr(_lang, 'ఆపండి', 'Stop')
+                                : tr(
+                                    _lang,
+                                    'వివరాలు వినిపించు',
+                                    'Play Briefing',
+                                  ),
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ),
@@ -412,24 +468,23 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
             ),
             const SizedBox(height: 16),
 
-            // Filter Chips + pending count
             Wrap(
               spacing: 8,
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 _FilterButton(
-                  label: 'అన్నీ',
+                  label: tr(_lang, 'అన్నీ', 'All'),
                   selected: _filter == 'all',
                   onTap: () => setState(() => _filter = 'all'),
                 ),
                 _FilterButton(
-                  label: 'కొత్త కుట్టు',
+                  label: tr(_lang, 'కొత్త కుట్టు', 'New Stitching'),
                   selected: _filter == 'new_stitching',
                   onTap: () => setState(() => _filter = 'new_stitching'),
                 ),
                 _FilterButton(
-                  label: 'మార్పులు',
+                  label: tr(_lang, 'మార్పులు', 'Alteration'),
                   selected: _filter == 'alteration',
                   onTap: () => setState(() => _filter = 'alteration'),
                 ),
@@ -437,14 +492,19 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              '${orders.length} పెండింగ్ · గడువు తేదీ ప్రకారం',
+              tr(
+                _lang,
+                '${orders.length} పెండింగ్ · గడువు తేదీ ప్రకారం',
+                '${orders.length} pending · sorted by due date',
+              ),
               style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
             ),
             const SizedBox(height: 12),
 
             if (orders.isEmpty)
               Container(
-                padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 16),
+                padding:
+                    const EdgeInsets.symmetric(vertical: 36, horizontal: 16),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(18),
@@ -458,16 +518,20 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
                       color: Colors.grey.shade400,
                     ),
                     const SizedBox(height: 10),
-                    const Text(
-                      'పెండింగ్ ఆర్డర్లు లేవు',
-                      style: TextStyle(
+                    Text(
+                      tr(_lang, 'పెండింగ్ ఆర్డర్లు లేవు', 'No pending orders'),
+                      style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'ఈ వడపోతలో పెండింగ్ ఆర్డర్లు లేవు. కొత్త ఆర్డర్‌ను నమోదు చేయండి.',
+                      tr(
+                        _lang,
+                        'ఈ వడపోతలో పెండింగ్ ఆర్డర్లు లేవు. కొత్త ఆర్డర్‌ను నమోదు చేయండి.',
+                        'No pending orders in this filter. Add a new order.',
+                      ),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13,
@@ -527,7 +591,7 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${order.phone} · ${order.category == OrderCategory.alteration ? 'మార్పులు' : 'కొత్త కుట్టు'}',
+                        '${order.phone} · ${order.category == OrderCategory.alteration ? tr(_lang, 'మార్పులు', 'Alteration') : tr(_lang, 'కొత్త కుట్టు', 'New Stitching')}',
                         style: TextStyle(
                           fontSize: 13,
                           color: Colors.grey.shade800,
@@ -567,7 +631,7 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
                         alignment: WrapAlignment.spaceBetween,
                         children: [
                           Text(
-                            'మొత్తం: ₹${order.totalPrice.toStringAsFixed(0)}',
+                            '${tr(_lang, 'మొత్తం', 'Total')}: ₹${order.totalPrice.toStringAsFixed(0)}',
                             style: const TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.w700,
@@ -588,9 +652,14 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
                               ),
                             ),
                             icon: const Icon(Icons.check_circle_rounded),
-                            label: const Text(
-                              'కుట్టడం పూర్తయింది',
-                              style: TextStyle(fontWeight: FontWeight.w700),
+                            label: Text(
+                              tr(
+                                _lang,
+                                'కుట్టడం పూర్తయింది',
+                                'Mark Completed',
+                              ),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w700),
                             ),
                           ),
                         ],
@@ -603,7 +672,7 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
             if (readyOrders.isNotEmpty) ...[
               const SizedBox(height: 20),
               Text(
-                'తీసుకెళ్లాల్సిన బట్టలు (${readyOrders.length})',
+                '${tr(_lang, 'తీసుకెళ్లాల్సిన బట్టలు', 'Ready for Pickup')} (${readyOrders.length})',
                 style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
@@ -640,7 +709,7 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'మొత్తం: ₹${order.totalPrice.toStringAsFixed(0)}',
+                            '${tr(_lang, 'మొత్తం', 'Total')}: ₹${order.totalPrice.toStringAsFixed(0)}',
                             style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
@@ -659,9 +728,14 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
                                 ),
                               ),
                               icon: const Icon(Icons.chat_rounded),
-                              label: const Text(
-                                'వాట్సాప్ సమాచారం పంపండి',
-                                style: TextStyle(fontWeight: FontWeight.w700),
+                              label: Text(
+                                tr(
+                                  _lang,
+                                  'వాట్సాప్ సమాచారం పంపండి',
+                                  'Send WhatsApp',
+                                ),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w700),
                               ),
                             ),
                           ),
@@ -680,9 +754,14 @@ class _PriorityDashboardScreenState extends State<PriorityDashboardScreen> {
                                 ),
                               ),
                               icon: const Icon(Icons.shopping_bag_outlined),
-                              label: const Text(
-                                'గ్రాహకుడు తీసుకెళ్లారు',
-                                style: TextStyle(fontWeight: FontWeight.w700),
+                              label: Text(
+                                tr(
+                                  _lang,
+                                  'గ్రాహకుడు తీసుకెళ్లారు',
+                                  'Picked Up',
+                                ),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w700),
                               ),
                             ),
                           ),

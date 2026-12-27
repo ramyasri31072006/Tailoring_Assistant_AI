@@ -1,27 +1,61 @@
 class GarmentMeasurements {
+  // Upper-body measurements
   final String chest;
   final String waist;
   final String length;
   final String sleeve;
+  // Bottom-wear measurements (optional for backwards compatibility)
+  final String hip;
+  final String bottomLength;
+  final String thigh;
+  final String knee;
+  final String ankle;
+  final String inseam;
 
   const GarmentMeasurements({
     this.chest = '',
     this.waist = '',
     this.length = '',
     this.sleeve = '',
+    this.hip = '',
+    this.bottomLength = '',
+    this.thigh = '',
+    this.knee = '',
+    this.ankle = '',
+    this.inseam = '',
   });
+
+  bool get hasBottomMeasurements =>
+      hip.isNotEmpty ||
+      bottomLength.isNotEmpty ||
+      thigh.isNotEmpty ||
+      knee.isNotEmpty ||
+      ankle.isNotEmpty ||
+      inseam.isNotEmpty;
 
   GarmentMeasurements copyWith({
     String? chest,
     String? waist,
     String? length,
     String? sleeve,
+    String? hip,
+    String? bottomLength,
+    String? thigh,
+    String? knee,
+    String? ankle,
+    String? inseam,
   }) {
     return GarmentMeasurements(
       chest: chest ?? this.chest,
       waist: waist ?? this.waist,
       length: length ?? this.length,
       sleeve: sleeve ?? this.sleeve,
+      hip: hip ?? this.hip,
+      bottomLength: bottomLength ?? this.bottomLength,
+      thigh: thigh ?? this.thigh,
+      knee: knee ?? this.knee,
+      ankle: ankle ?? this.ankle,
+      inseam: inseam ?? this.inseam,
     );
   }
 
@@ -30,6 +64,12 @@ class GarmentMeasurements {
         'waist': waist,
         'length': length,
         'sleeve': sleeve,
+        'hip': hip,
+        'bottomLength': bottomLength,
+        'thigh': thigh,
+        'knee': knee,
+        'ankle': ankle,
+        'inseam': inseam,
       };
 
   factory GarmentMeasurements.fromMap(Map<String, dynamic> map) {
@@ -38,6 +78,12 @@ class GarmentMeasurements {
       waist: (map['waist'] ?? '').toString(),
       length: (map['length'] ?? '').toString(),
       sleeve: (map['sleeve'] ?? '').toString(),
+      hip: (map['hip'] ?? '').toString(),
+      bottomLength: (map['bottomLength'] ?? '').toString(),
+      thigh: (map['thigh'] ?? '').toString(),
+      knee: (map['knee'] ?? '').toString(),
+      ankle: (map['ankle'] ?? '').toString(),
+      inseam: (map['inseam'] ?? '').toString(),
     );
   }
 }
@@ -98,7 +144,9 @@ class GarmentItem {
       useSampleGarment: map['useSampleGarment'] == true,
       samplePhotoPathOrUrl: map['samplePhotoPathOrUrl'] as String?,
       measurements: map['measurements'] is Map<String, dynamic>
-          ? GarmentMeasurements.fromMap(map['measurements'] as Map<String, dynamic>)
+          ? GarmentMeasurements.fromMap(
+              map['measurements'] as Map<String, dynamic>,
+            )
           : const GarmentMeasurements(),
       price: (map['price'] is num) ? (map['price'] as num).toDouble() : 0.0,
       alterationType: map['alterationType'] as String?,

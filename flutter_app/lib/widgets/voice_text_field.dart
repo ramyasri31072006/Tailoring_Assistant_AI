@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/app_language.dart';
 import '../services/voice_service.dart';
 
 class VoiceTextField extends StatefulWidget {
@@ -11,6 +12,7 @@ class VoiceTextField extends StatefulWidget {
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onVoiceCompleted;
   final int maxLines;
+  final AppLanguage lang;
 
   const VoiceTextField({
     super.key,
@@ -23,6 +25,7 @@ class VoiceTextField extends StatefulWidget {
     this.onChanged,
     this.onVoiceCompleted,
     this.maxLines = 1,
+    this.lang = AppLanguage.te,
   });
 
   @override
@@ -68,6 +71,7 @@ class _VoiceTextFieldState extends State<VoiceTextField>
     _pulseController.repeat(reverse: true);
 
     await widget.voiceService.startListening(
+      lang: widget.lang,
       onResult: (words) {
         if (!mounted) return;
         widget.controller.text = words;
@@ -94,22 +98,21 @@ class _VoiceTextFieldState extends State<VoiceTextField>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final label =
+        widget.lang == AppLanguage.en ? widget.englishLabel : widget.teluguLabel;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
           padding: const EdgeInsets.only(bottom: 6),
-          child: Row(
-            children: [
-              Text(
-                widget.teluguLabel,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF141824),
-                ),
-              ),
-            ],
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF141824),
+            ),
           ),
         ),
         Row(
@@ -121,21 +124,27 @@ class _VoiceTextFieldState extends State<VoiceTextField>
                 keyboardType: widget.keyboardType,
                 maxLines: widget.maxLines,
                 onChanged: widget.onChanged,
-                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                 decoration: InputDecoration(
                   hintText: _isListening
-                      ? 'వినబడుతోంది... మాట్లాడండి'
+                      ? tr(
+                          widget.lang,
+                          'వినబడుతోంది... మాట్లాడండి',
+                          'Listening... speak now',
+                        )
                       : widget.hintText,
                   filled: true,
                   fillColor:
                       _isListening ? const Color(0xFFEEF2FF) : Colors.white,
                   contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 16,
+                    horizontal: 14,
+                    vertical: 14,
                   ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(color: Colors.grey.shade300, width: 1.5),
+                    borderSide:
+                        BorderSide(color: Colors.grey.shade300, width: 1.5),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
@@ -149,16 +158,17 @@ class _VoiceTextFieldState extends State<VoiceTextField>
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             AnimatedBuilder(
               animation: _pulseController,
               builder: (context, child) {
-                final scale = _isListening ? 1.0 + (_pulseController.value * 0.1) : 1.0;
+                final scale =
+                    _isListening ? 1.0 + (_pulseController.value * 0.1) : 1.0;
                 return Transform.scale(
                   scale: scale,
                   child: SizedBox(
-                    width: 56,
-                    height: 56,
+                    width: 52,
+                    height: 52,
                     child: IconButton.filled(
                       onPressed: _toggleMic,
                       style: IconButton.styleFrom(
@@ -170,8 +180,11 @@ class _VoiceTextFieldState extends State<VoiceTextField>
                           borderRadius: BorderRadius.circular(14),
                         ),
                       ),
-                      icon: Icon(_isListening ? Icons.stop_rounded : Icons.mic_rounded, size: 28),
-                      tooltip: 'మాట్లాడండి',
+                      icon: Icon(
+                        _isListening ? Icons.stop_rounded : Icons.mic_rounded,
+                        size: 26,
+                      ),
+                      tooltip: tr(widget.lang, 'మాట్లాడండి', 'Speak'),
                     ),
                   ),
                 );

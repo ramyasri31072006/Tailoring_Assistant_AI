@@ -45,6 +45,7 @@ export function startTeluguVoiceRecognition(callbacks: {
   onTranscript: (text: string, isFinal: boolean) => void;
   onError: (message: string) => void;
   onEnd: () => void;
+  lang?: 'te' | 'en';
 }): () => void {
   const w = window as unknown as {
     SpeechRecognition?: SpeechRecognitionConstructor;
@@ -53,14 +54,16 @@ export function startTeluguVoiceRecognition(callbacks: {
   const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition;
   if (!Ctor) {
     callbacks.onError(
-      'ఈ బ్రౌజర్‌లో మైక్ సపోర్ట్ లేదు (Speech recognition unavailable). మీరు వాయిస్ టెక్స్ట్ టైప్ చేయవచ్చు.'
+      callbacks.lang === 'en'
+        ? 'Speech recognition is unavailable in this browser. You can type instead.'
+        : 'ఈ బ్రౌజర్‌లో మైక్ సపోర్ట్ లేదు (Speech recognition unavailable). మీరు వాయిస్ టెక్స్ట్ టైప్ చేయవచ్చు.'
     );
     callbacks.onEnd();
     return () => {};
   }
 
   const recognition = new Ctor();
-  recognition.lang = 'te-IN';
+  recognition.lang = callbacks.lang === 'en' ? 'en-IN' : 'te-IN';
   recognition.interimResults = true;
   recognition.continuous = false;
   recognition.maxAlternatives = 1;
@@ -138,22 +141,21 @@ function cleanupAudio(): void {
   }
 }
 
-function getTeluguBrowserVoice(): Promise<SpeechSynthesisVoice | null> {
+function getBrowserVoice(lang: 'te' | 'en'): Promise<SpeechSynthesisVoice | null> {
   return new Promise((resolve) => {
     if (!('speechSynthesis' in window)) {
       resolve(null);
       return;
     }
 
-    const findTelugu = (list: SpeechSynthesisVoice[]) =>
-      list.find(
-        (v) =>
-          v.lang.toLowerCase().startsWith('te') ||
-          v.name.toLowerCase().includes('telugu')
-      ) ?? null;
+    const matcher = (v: SpeechSynthesisVoice) =>
+      lang === 'en'
+        ? v.lang.toLowerCase().startsWith('en')
+        : v.lang.toLowerCase().startsWith('te') ||
+          v.name.toLowerCase().includes('telugu');
 
     const existing = window.speechSynthesis.getVoices();
-    const matched = findTelugu(existing);
+    const matched = existing.find(matcher) ?? null;
     if (matched) {
       resolve(matched);
       return;
@@ -168,19 +170,20 @@ function getTeluguBrowserVoice(): Promise<SpeechSynthesisVoice | null> {
     };
 
     const onVoicesChanged = () => {
-      finish(findTelugu(window.speechSynthesis.getVoices()));
+      finish(window.speechSynthesis.getVoices().find(matcher) ?? null);
     };
 
     window.speechSynthesis.addEventListener('voiceschanged', onVoicesChanged);
     window.setTimeout(() => {
-      finish(findTelugu(window.speechSynthesis.getVoices()));
+      finish(window.speechSynthesis.getVoices().find(matcher) ?? null);
     }, 350);
   });
 }
 
 async function speakWithBackendTts(
   text: string,
-  requestId: number
+  requestId: number,
+  lang: 'te' | 'en'
 ): Promise<boolean> {
   const controller = new AbortController();
   activeAbortController = controller;
@@ -189,7 +192,7 @@ async function speakWithBackendTts(
     const res = await fetch(apiUrl('/api/agent/tts'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, lang: 'te' }),
+      body: JSON.stringify({ text, lang }),
       signal: controller.signal,
     });
 
@@ -251,27 +254,28 @@ async function speakWithBackendTts(
   }
 }
 
-export async function speakTelugu(text: string): Promise<void> {
+export async function speakTelugu(
+  text: string,
+  lang: 'te' | 'en' = 'te'
+): Promise<void> {
   const cleaned = text.trim();
   if (!cleaned) return;
 
   stopSpeaking();
   const requestId = ++activeRequestId;
 
-  // Prefer backend neural Telugu MP3 so full sentences play even when the
-  // user's OS/browser has no local Telugu voice (otherwise English voices
-  // skip Telugu script and read only digits).
-  const playedByBackend = await speakWithBackendTts(cleaned, requestId);
+  // Prefer backend MP3 so full sentences play cleanly on every browser.
+  const playedByBackend = await speakWithBackendTts(cleaned, requestId, lang);
   if (playedByBackend || requestId !== activeRequestId) {
     return;
   }
 
-  // Fallback to browser SpeechSynthesis ONLY if a real Telugu voice exists.
-  const teluguVoice = await getTeluguBrowserVoice();
-  if (!teluguVoice || requestId !== activeRequestId) {
-    if (!teluguVoice) {
+  // Fallback to browser SpeechSynthesis ONLY if a matching voice exists.
+  const browserVoice = await getBrowserVoice(lang);
+  if (!browserVoice || requestId !== activeRequestId) {
+    if (!browserVoice) {
       console.warn(
-        'No Telugu browser voice is installed and backend TTS is unreachable; skipping English-voice fallback to avoid reading only digits.'
+        `No ${lang} browser voice is installed and backend TTS is unreachable.`
       );
     }
     return;
@@ -280,8 +284,8 @@ export async function speakTelugu(text: string): Promise<void> {
   await new Promise<void>((resolve) => {
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(cleaned);
-    utterance.lang = teluguVoice.lang || 'te-IN';
-    utterance.voice = teluguVoice;
+    utterance.lang = browserVoice.lang || (lang === 'en' ? 'en-IN' : 'te-IN');
+    utterance.voice = browserVoice;
     utterance.rate = 0.92;
     utterance.pitch = 1.0;
 

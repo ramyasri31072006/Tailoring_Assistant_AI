@@ -6,9 +6,11 @@ import {
   getPickedUpIncome,
 } from '../types/tailor';
 import { speakTelugu, stopSpeaking } from '../services/voiceService';
+import { AppLanguage, tr } from '../i18n/translations';
 
 interface IncomeDashboardProps {
   orders: OrderModel[];
+  lang: AppLanguage;
 }
 
 function dateOffsetIso(days: number): string {
@@ -19,6 +21,7 @@ function dateOffsetIso(days: number): string {
 
 export const IncomeDashboard: React.FC<IncomeDashboardProps> = ({
   orders,
+  lang,
 }) => {
   const [isSpeaking, setIsSpeaking] = useState(false);
 
@@ -62,8 +65,11 @@ export const IncomeDashboard: React.FC<IncomeDashboardProps> = ({
       return;
     }
     setIsSpeaking(true);
-    const speech = `ఆదాయం వివరాలు. ఈరోజు ఆదాయం ${todayIncome} రూపాయలు. ఈ వారం మొత్తం ఆదాయం ${weeklyIncome} రూపాయలు. ఈ నెల మొత్తం ఆదాయం ${monthlyIncome} రూపాయలు. కొత్త కుట్టు ఆర్డర్ల ద్వారా వచ్చిన మొత్తం ${stitchingIncome} రూపాయలు. బట్టల మార్పుల ద్వారా వచ్చిన మొత్తం ${alterationIncome} రూపాయలు. ఇప్పటివరకు వసూలైన మొత్తం ${paidTotal} రూపాయలు. కస్టమర్ల నుంచి ఇంకా రావాల్సిన బాకీ ${pendingBalance} రూపాయలు.`;
-    await speakTelugu(speech);
+    const speech =
+      lang === 'en'
+        ? `Income summary. Today ${todayIncome} rupees. This week ${weeklyIncome} rupees. This month ${monthlyIncome} rupees. New stitching ${stitchingIncome} rupees. Alterations ${alterationIncome} rupees. Collected ${paidTotal} rupees. Balance due ${pendingBalance} rupees.`
+        : `ఆదాయం వివరాలు. ఈరోజు ఆదాయం ${todayIncome} రూపాయలు. ఈ వారం మొత్తం ఆదాయం ${weeklyIncome} రూపాయలు. ఈ నెల మొత్తం ఆదాయం ${monthlyIncome} రూపాయలు. కొత్త కుట్టు ఆర్డర్ల ద్వారా వచ్చిన మొత్తం ${stitchingIncome} రూపాయలు. బట్టల మార్పుల ద్వారా వచ్చిన మొత్తం ${alterationIncome} రూపాయలు. ఇప్పటివరకు వసూలైన మొత్తం ${paidTotal} రూపాయలు. కస్టమర్ల నుంచి ఇంకా రావాల్సిన బాకీ ${pendingBalance} రూపాయలు.`;
+    await speakTelugu(speech, lang);
     setIsSpeaking(false);
   };
 
@@ -73,10 +79,14 @@ export const IncomeDashboard: React.FC<IncomeDashboardProps> = ({
       <div className="flex flex-col gap-3 rounded-2xl bg-[#1E3A8A] p-5 text-white sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="font-telugu text-xl font-bold">
-            ఆదాయం మరియు బాకీ వివరాలు
+            {tr(lang, 'ఆదాయం మరియు బాకీ వివరాలు', 'Income & Balance Summary')}
           </h2>
           <p className="mt-0.5 text-sm text-blue-100">
-            ఈ రోజు, ఈ వారం ఆదాయం మరియు రావాల్సిన బాకీ వివరాలను వినండి.
+            {tr(
+              lang,
+              'ఈ రోజు, ఈ వారం ఆదాయం మరియు రావాల్సిన బాకీ వివరాలను వినండి.',
+              'Listen to today, weekly income, and pending balance.'
+            )}
           </p>
         </div>
 
@@ -88,12 +98,12 @@ export const IncomeDashboard: React.FC<IncomeDashboardProps> = ({
           {isSpeaking ? (
             <>
               <VolumeX className="h-5 w-5" />
-              <span>ఆపండి</span>
+              <span>{tr(lang, 'ఆపండి', 'Stop')}</span>
             </>
           ) : (
             <>
               <Volume2 className="h-5 w-5" />
-              <span>ఆదాయం వినిపించు</span>
+              <span>{tr(lang, 'ఆదాయం వినిపించు', 'Speak Income')}</span>
             </>
           )}
         </button>
@@ -103,7 +113,7 @@ export const IncomeDashboard: React.FC<IncomeDashboardProps> = ({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-emerald-200 bg-[#ECFDF5] p-5">
           <p className="font-telugu text-base font-bold text-[#141824]">
-            ఈరోజు ఆదాయం
+            {tr(lang, 'ఈరోజు ఆదాయం', "Today's Income")}
           </p>
           <p className="mt-3 font-mono-num text-3xl font-bold text-emerald-800">
             ₹{todayIncome}
@@ -112,7 +122,7 @@ export const IncomeDashboard: React.FC<IncomeDashboardProps> = ({
 
         <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-5">
           <p className="font-telugu text-base font-bold text-[#141824]">
-            ఈ వారం ఆదాయం
+            {tr(lang, 'ఈ వారం ఆదాయం', "This Week's Income")}
           </p>
           <p className="mt-3 font-mono-num text-3xl font-bold text-[#1E3A8A]">
             ₹{weeklyIncome}
@@ -121,7 +131,7 @@ export const IncomeDashboard: React.FC<IncomeDashboardProps> = ({
 
         <div className="rounded-2xl border border-teal-200 bg-teal-50/70 p-5">
           <p className="font-telugu text-base font-bold text-[#141824]">
-            ఈ నెల ఆదాయం
+            {tr(lang, 'ఈ నెల ఆదాయం', "This Month's Income")}
           </p>
           <p className="mt-3 font-mono-num text-3xl font-bold text-teal-800">
             ₹{monthlyIncome}
@@ -133,12 +143,12 @@ export const IncomeDashboard: React.FC<IncomeDashboardProps> = ({
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
           <h3 className="font-telugu text-base font-bold text-[#141824]">
-            పని రకం వారీగా ఆదాయం
+            {tr(lang, 'పని రకం వారీగా ఆదాయం', 'Income by Category')}
           </h3>
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-xl border border-slate-200 bg-[#F8F7F4] p-4">
               <p className="font-telugu text-sm font-bold text-[#141824]">
-                కొత్త కుట్టు
+                {tr(lang, 'కొత్త కుట్టు', 'New Stitching')}
               </p>
               <p className="mt-2 font-mono-num text-2xl font-bold text-[#141824]">
                 ₹{stitchingIncome}
@@ -146,7 +156,7 @@ export const IncomeDashboard: React.FC<IncomeDashboardProps> = ({
             </div>
             <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4">
               <p className="font-telugu text-sm font-bold text-[#141824]">
-                బట్ట మార్పులు
+                {tr(lang, 'బట్ట మార్పులు', 'Alterations')}
               </p>
               <p className="mt-2 font-mono-num text-2xl font-bold text-amber-800">
                 ₹{alterationIncome}
@@ -157,12 +167,12 @@ export const IncomeDashboard: React.FC<IncomeDashboardProps> = ({
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
           <h3 className="font-telugu text-base font-bold text-[#141824]">
-            చెల్లింపుల వివరాలు
+            {tr(lang, 'చెల్లింపుల వివరాలు', 'Payment Details')}
           </h3>
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
               <p className="font-telugu text-sm font-bold text-[#141824]">
-                వసూలైంది
+                {tr(lang, 'వసూలైంది', 'Collected')}
               </p>
               <p className="mt-2 font-mono-num text-2xl font-bold text-emerald-800">
                 ₹{paidTotal}
@@ -170,7 +180,7 @@ export const IncomeDashboard: React.FC<IncomeDashboardProps> = ({
             </div>
             <div className="rounded-xl border border-red-200 bg-red-50/70 p-4">
               <p className="font-telugu text-sm font-bold text-[#141824]">
-                బాకీ ఉంది
+                {tr(lang, 'బాకీ ఉంది', 'Balance Due')}
               </p>
               <p className="mt-2 font-mono-num text-2xl font-bold text-red-700">
                 ₹{pendingBalance}
@@ -183,7 +193,7 @@ export const IncomeDashboard: React.FC<IncomeDashboardProps> = ({
       {/* Recent Completed Ledger */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5">
         <h3 className="font-telugu text-base font-bold text-[#141824]">
-          తీసుకెళ్లిన ఆర్డర్లు ({pickedUp.length})
+          {tr(lang, 'తీసుకెళ్లిన ఆర్డర్లు', 'Picked-Up Orders')} ({pickedUp.length})
         </h3>
         <div className="mt-3 divide-y divide-slate-100">
           {pickedUp.length === 0 ? (

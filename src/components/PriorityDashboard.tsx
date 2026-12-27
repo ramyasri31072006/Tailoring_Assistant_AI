@@ -20,9 +20,11 @@ import {
 import { AgentApiError, generateMorningBriefing } from '../services/agentApi';
 import { speakTelugu, stopSpeaking } from '../services/voiceService';
 import { buildWhatsAppMessage, buildWhatsAppUrl } from '../services/notificationService';
+import { AppLanguage, tr } from '../i18n/translations';
 
 interface PriorityDashboardProps {
   orders: OrderModel[];
+  lang: AppLanguage;
   onCompleteOrder: (orderId: string) => Promise<void>;
   onPickupOrder: (orderId: string) => Promise<void>;
 }
@@ -31,6 +33,7 @@ type FilterMode = 'all' | 'new_stitching' | 'alteration';
 
 export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
   orders,
+  lang,
   onCompleteOrder,
   onPickupOrder,
 }) => {
@@ -75,18 +78,29 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
     setBriefingLoading(true);
     try {
       const result = await generateMorningBriefing(orders);
-      const teluguSpeech = `ఆర్డర్ల సంఖ్యలు: అత్యవసర ఆర్డర్లు ${redCount}. త్వరలో ఇవ్వాల్సిన ఆర్డర్లు ${yellowCount}. తర్వాత ఇవ్వాల్సిన ఆర్డర్లు ${greenCount}. ${result.teluguSpeech}`;
-      const briefing = { ...result, teluguSpeech };
+      const speechText =
+        lang === 'en'
+          ? `Order counts: ${redCount} urgent, ${yellowCount} due soon, ${greenCount} later. ${result.englishSummary}`
+          : `ఆర్డర్ల సంఖ్యలు: అత్యవసర ఆర్డర్లు ${redCount}. త్వరలో ఇవ్వాల్సిన ఆర్డర్లు ${yellowCount}. తర్వాత ఇవ్వాల్సిన ఆర్డర్లు ${greenCount}. ${result.teluguSpeech}`;
+      const briefing = { ...result, teluguSpeech: speechText };
       setBriefingText(briefing);
       setBriefingLoading(false);
       setIsSpeaking(true);
-      await speakTelugu(teluguSpeech);
+      await speakTelugu(speechText, lang);
     } catch (err) {
       console.error('Unable to generate morning briefing:', err);
       setBriefingError(
         err instanceof AgentApiError && err.status === 429
-          ? 'కృత్రిమ మేధ సేవ పరిమితి పూర్తయింది. కొంతసేపటి తర్వాత మళ్లీ ప్రయత్నించండి.'
-          : 'ఉదయపు వివరాలను తెచ్చుకోలేకపోయాము. మళ్లీ ప్రయత్నించండి.'
+          ? tr(
+              lang,
+              'కృత్రిమ మేధ సేవ పరిమితి పూర్తయింది. కొంతసేపటి తర్వాత మళ్లీ ప్రయత్నించండి.',
+              'AI request limit reached. Please try again later.'
+            )
+          : tr(
+              lang,
+              'ఉదయపు వివరాలను తెచ్చుకోలేకపోయాము. మళ్లీ ప్రయత్నించండి.',
+              'Could not load morning briefing. Please try again.'
+            )
       );
     } finally {
       setBriefingLoading(false);
@@ -106,7 +120,10 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
       setCopiedMsg(false);
       const total = getOrderTotalPrice(order);
       await speakTelugu(
-        `${order.customerName} గారి బట్ట కుట్టడం పూర్తయింది. ${total} రూపాయలు. వాట్సాప్ ద్వారా సమాచారం పంపడానికి సిద్ధంగా ఉంది.`
+        lang === 'en'
+          ? `Order completed for ${order.customerName}. Total bill ${total} rupees. Ready to send WhatsApp message.`
+          : `${order.customerName} గారి బట్ట కుట్టడం పూర్తయింది. ${total} రూపాయలు. వాట్సాప్ ద్వారా సమాచారం పంపడానికి సిద్ధంగా ఉంది.`,
+        lang
       );
     } catch (error) {
       console.error('Unable to complete order:', error);
@@ -167,10 +184,12 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
 
   const formatCountdown = (deadlineIso: string) => {
     const days = getDaysRemaining(deadlineIso);
-    if (days < 0) return `ఆలస్యం · ${Math.abs(days)} రోజులు`;
-    if (days === 0) return 'ఈరోజు ఇవ్వాలి';
-    if (days === 1) return 'రేపు ఇవ్వాలి';
-    return `${days} రోజుల్లో ఇవ్వాలి`;
+    if (days < 0) {
+      return tr(lang, `ఆలస్యం · ${Math.abs(days)} రోజులు`, `Overdue · ${Math.abs(days)}d`);
+    }
+    if (days === 0) return tr(lang, 'ఈరోజు ఇవ్వాలి', 'Due Today');
+    if (days === 1) return tr(lang, 'రేపు ఇవ్వాలి', 'Due Tomorrow');
+    return tr(lang, `${days} రోజుల్లో ఇవ్వాలి`, `In ${days} days`);
   };
 
   const redCount = orders.filter(
@@ -204,10 +223,14 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
             </button>
             <div>
               <h2 className="font-telugu text-lg sm:text-xl font-bold leading-snug">
-                ఉదయం వివరాలు వినండి
+                {tr(lang, 'ఉదయం వివరాలు వినండి', 'Morning Briefing')}
               </h2>
               <p className="mt-1 text-sm text-blue-100">
-                అత్యవసరం {redCount} · త్వరలో ఇవ్వాల్సినవి {yellowCount} · తర్వాత ఇవ్వాల్సినవి {greenCount}
+                {tr(
+                  lang,
+                  `అత్యవసరం ${redCount} · త్వరలో ఇవ్వాల్సినవి ${yellowCount} · తర్వాత ఇవ్వాల్సినవి ${greenCount}`,
+                  `Urgent ${redCount} · Soon ${yellowCount} · Later ${greenCount}`
+                )}
               </p>
             </div>
           </div>
@@ -219,10 +242,10 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
             className="min-h-[48px] shrink-0 rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-[#1E3A8A] hover:bg-blue-50 active:scale-[0.98] transition-all whitespace-nowrap"
           >
             {briefingLoading
-              ? 'సిద్ధం అవుతోంది...'
+              ? tr(lang, 'సిద్ధం అవుతోంది...', 'Loading...')
               : isSpeaking
-                ? 'ఆపండి'
-                : 'వివరాలు వినిపించు'}
+                ? tr(lang, 'ఆపండి', 'Stop')
+                : tr(lang, 'వివరాలు వినిపించు', 'Play Briefing')}
           </button>
         </div>
 
@@ -250,9 +273,9 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
         >
           {(
             [
-              { id: 'all', label: 'అన్నీ' },
-              { id: 'new_stitching', label: 'కొత్త కుట్టు' },
-              { id: 'alteration', label: 'మార్పులు' },
+              { id: 'all', label: tr(lang, 'అన్నీ', 'All') },
+              { id: 'new_stitching', label: tr(lang, 'కొత్త కుట్టు', 'New Stitching') },
+              { id: 'alteration', label: tr(lang, 'మార్పులు', 'Alteration') },
             ] as const
           ).map((tab) => {
             const active = filter === tab.id;
@@ -433,7 +456,7 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
       {readyOrders.length > 0 && (
         <section className="space-y-3">
           <h2 className="font-telugu text-lg font-bold text-[#141824]">
-            తీసుకెళ్లాల్సిన బట్టలు ({readyOrders.length})
+            {tr(lang, 'తీసుకెళ్లాల్సిన బట్టలు', 'Ready for Pickup')} ({readyOrders.length})
           </h2>
           {pickupError && (
             <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
@@ -449,14 +472,14 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
               </div>
               <div className="flex flex-wrap gap-2">
                 <a
-                  href={buildWhatsAppUrl(order)}
+                  href={buildWhatsAppUrl(order, lang)}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`${order.customerName}కు వాట్సాప్ సమాచారం పంపండి`}
                   className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#16A34A] px-4 py-2 text-sm font-bold text-white"
                 >
                   <MessageCircle className="h-4 w-4" />
-                  వాట్సాప్ సమాచారం పంపండి
+                  {tr(lang, 'వాట్సాప్ సమాచారం పంపండి', 'Send WhatsApp')}
                 </a>
                 <button
                   type="button"
@@ -464,7 +487,9 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
                   disabled={pickupSavingId === order.id}
                   className="min-h-[44px] rounded-xl bg-[#1E3A8A] px-4 py-2 text-sm font-bold text-white disabled:opacity-60"
                 >
-                  {pickupSavingId === order.id ? 'భద్రపరుస్తున్నాము...' : 'గ్రాహకుడు తీసుకెళ్లారు'}
+                  {pickupSavingId === order.id
+                    ? tr(lang, 'భద్రపరుస్తున్నాము...', 'Saving...')
+                    : tr(lang, 'గ్రాహకుడు తీసుకెళ్లారు', 'Picked Up')}
                 </button>
               </div>
             </article>
@@ -542,31 +567,33 @@ export const PriorityDashboard: React.FC<PriorityDashboardProps> = ({
                 వాట్సాప్ సమాచారం · +91 {completedAlertOrder.phone}
               </p>
               <p className="mt-1.5 font-telugu text-sm font-medium leading-relaxed text-[#141824]">
-                {buildWhatsAppMessage(completedAlertOrder)}
+                {buildWhatsAppMessage(completedAlertOrder, lang)}
               </p>
             </div>
 
             <div className="mt-5 flex flex-col sm:flex-row gap-2.5">
               <a
-                href={buildWhatsAppUrl(completedAlertOrder)}
+                href={buildWhatsAppUrl(completedAlertOrder, lang)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex min-h-[50px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#16A34A] px-5 py-3 text-sm font-bold text-white hover:bg-[#15803D]"
               >
                 <MessageCircle className="h-5 w-5" />
-                <span>వాట్సాప్‌లో పంపండి</span>
+                <span>{tr(lang, 'వాట్సాప్‌లో పంపండి', 'Send on WhatsApp')}</span>
               </a>
               <button
                 type="button"
                 onClick={() => {
                   navigator.clipboard?.writeText(
-                    buildWhatsAppMessage(completedAlertOrder)
+                    buildWhatsAppMessage(completedAlertOrder, lang)
                   );
                   setCopiedMsg(true);
                 }}
                 className="min-h-[50px] rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-[#141824] hover:bg-slate-50"
               >
-                {copiedMsg ? 'కాపీ అయింది ✓' : 'సందేశాన్ని కాపీ చేయండి'}
+                {copiedMsg
+                  ? tr(lang, 'కాపీ అయింది ✓', 'Copied ✓')
+                  : tr(lang, 'సందేశాన్ని కాపీ చేయండి', 'Copy Message')}
               </button>
             </div>
           </div>

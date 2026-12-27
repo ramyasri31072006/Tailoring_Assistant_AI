@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/customer_model.dart';
 import '../models/garment_item.dart';
+import '../services/app_language.dart';
 import '../services/supabase_service.dart';
 import '../services/voice_service.dart';
 import '../widgets/voice_text_field.dart';
@@ -8,11 +9,13 @@ import '../widgets/voice_text_field.dart';
 class CustomerEditScreen extends StatefulWidget {
   final SupabaseService supabaseService;
   final VoiceService voiceService;
+  final AppLanguage lang;
 
   const CustomerEditScreen({
     super.key,
     required this.supabaseService,
     required this.voiceService,
+    this.lang = AppLanguage.te,
   });
 
   @override
@@ -21,6 +24,8 @@ class CustomerEditScreen extends StatefulWidget {
 
 class _CustomerEditScreenState extends State<CustomerEditScreen> {
   final _searchCtrl = TextEditingController();
+
+  AppLanguage get _lang => widget.lang;
 
   @override
   void dispose() {
@@ -40,6 +45,13 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
     final waistCtrl = TextEditingController(text: garment.measurements.waist);
     final lengthCtrl = TextEditingController(text: garment.measurements.length);
     final sleeveCtrl = TextEditingController(text: garment.measurements.sleeve);
+    final hipCtrl = TextEditingController(text: garment.measurements.hip);
+    final bottomLengthCtrl =
+        TextEditingController(text: garment.measurements.bottomLength);
+    final thighCtrl = TextEditingController(text: garment.measurements.thigh);
+    final kneeCtrl = TextEditingController(text: garment.measurements.knee);
+    final ankleCtrl = TextEditingController(text: garment.measurements.ankle);
+    final inseamCtrl = TextEditingController(text: garment.measurements.inseam);
     final priceCtrl = TextEditingController(
       text: garment.price > 0 ? garment.price.toStringAsFixed(0) : '0',
     );
@@ -57,11 +69,18 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                '${member.name} కొలతలు మార్చండి',
-                style:
-                    const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              Center(
+                child: Text(
+                  tr(
+                    _lang,
+                    '${member.name} కొలతలు మార్చండి',
+                    'Edit ${member.name} Measurements',
+                  ),
+                  style: const TextStyle(
+                      fontSize: 18, fontWeight: FontWeight.w700),
+                ),
               ),
               const SizedBox(height: 16),
               VoiceTextField(
@@ -69,8 +88,18 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
                 teluguLabel: 'మోడల్',
                 englishLabel: 'Garment Model',
                 voiceService: widget.voiceService,
+                lang: _lang,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
+              Text(
+                tr(_lang, 'పై బట్ట కొలతలు', 'Upper Measurements'),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF1E3A8A),
+                ),
+              ),
+              const SizedBox(height: 8),
               Row(
                 children: [
                   Expanded(
@@ -79,6 +108,7 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
                       teluguLabel: 'ఛాతీ',
                       englishLabel: 'Chest',
                       voiceService: widget.voiceService,
+                      lang: _lang,
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -88,6 +118,7 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
                       teluguLabel: 'నడుము',
                       englishLabel: 'Waist',
                       voiceService: widget.voiceService,
+                      lang: _lang,
                     ),
                   ),
                 ],
@@ -101,6 +132,7 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
                       teluguLabel: 'పొడవు',
                       englishLabel: 'Length',
                       voiceService: widget.voiceService,
+                      lang: _lang,
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -110,6 +142,88 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
                       teluguLabel: 'చేతి పొడవు',
                       englishLabel: 'Sleeve',
                       voiceService: widget.voiceService,
+                      lang: _lang,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text(
+                tr(_lang, 'బాటమ్ కొలతలు', 'Bottom Measurements'),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF0F766E),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: VoiceTextField(
+                      controller: hipCtrl,
+                      teluguLabel: 'హిప్',
+                      englishLabel: 'Hip',
+                      voiceService: widget.voiceService,
+                      lang: _lang,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: VoiceTextField(
+                      controller: bottomLengthCtrl,
+                      teluguLabel: 'బాటమ్ పొడవు',
+                      englishLabel: 'Bottom Length',
+                      voiceService: widget.voiceService,
+                      lang: _lang,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: VoiceTextField(
+                      controller: thighCtrl,
+                      teluguLabel: 'తొడ',
+                      englishLabel: 'Thigh',
+                      voiceService: widget.voiceService,
+                      lang: _lang,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: VoiceTextField(
+                      controller: kneeCtrl,
+                      teluguLabel: 'మోకాలు',
+                      englishLabel: 'Knee',
+                      voiceService: widget.voiceService,
+                      lang: _lang,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: VoiceTextField(
+                      controller: ankleCtrl,
+                      teluguLabel: 'అంకుల్ / మోరి',
+                      englishLabel: 'Ankle / Opening',
+                      voiceService: widget.voiceService,
+                      lang: _lang,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: VoiceTextField(
+                      controller: inseamCtrl,
+                      teluguLabel: 'ఇన్‌సీమ్ / క్రాచ్',
+                      englishLabel: 'Inseam / Crotch',
+                      voiceService: widget.voiceService,
+                      lang: _lang,
                     ),
                   ),
                 ],
@@ -118,9 +232,10 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
               VoiceTextField(
                 controller: priceCtrl,
                 teluguLabel: 'కుట్టు ధర (₹)',
-                englishLabel: 'Price',
+                englishLabel: 'Price (₹)',
                 keyboardType: TextInputType.number,
                 voiceService: widget.voiceService,
+                lang: _lang,
               ),
               const SizedBox(height: 18),
               SizedBox(
@@ -137,6 +252,12 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
                         waist: waistCtrl.text.trim(),
                         length: lengthCtrl.text.trim(),
                         sleeve: sleeveCtrl.text.trim(),
+                        hip: hipCtrl.text.trim(),
+                        bottomLength: bottomLengthCtrl.text.trim(),
+                        thigh: thighCtrl.text.trim(),
+                        knee: kneeCtrl.text.trim(),
+                        ankle: ankleCtrl.text.trim(),
+                        inseam: inseamCtrl.text.trim(),
                       ),
                     );
                     final updatedMembers = customer.familyMembers.map((m) {
@@ -156,13 +277,22 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
                       debugPrint('Unable to save customer changes: $error');
                       if (ctx.mounted) {
                         ScaffoldMessenger.of(ctx).showSnackBar(
-                          const SnackBar(
-                              content: Text('మార్పులను భద్రపరచలేకపోయాము.')),
+                          SnackBar(
+                            content: Text(
+                              tr(
+                                _lang,
+                                'మార్పులను భద్రపరచలేకపోయాము.',
+                                'Could not save changes.',
+                              ),
+                            ),
+                          ),
                         );
                       }
                     }
                   },
-                  child: const Text('మార్పులను భద్రపరచండి'),
+                  child: Text(
+                    tr(_lang, 'మార్పులను భద్రపరచండి', 'Save Changes'),
+                  ),
                 ),
               ),
             ],
@@ -185,19 +315,27 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
           children: [
             VoiceTextField(
               controller: _searchCtrl,
-              teluguLabel: 'కస్టమర్ పేరు లేదా ఫోన్ చెప్పండి',
-              englishLabel: 'Search Customer',
-              hintText: 'ఉదా: లక్ష్మి లేదా 98480...',
+              teluguLabel: 'మొబైల్ నంబర్‌తో వెతకండి',
+              englishLabel: 'Search by Mobile Number',
+              hintText: '9848012345',
+              keyboardType: TextInputType.phone,
               voiceService: widget.voiceService,
+              lang: _lang,
               onChanged: (_) => setState(() {}),
               onVoiceCompleted: (_) => setState(() {}),
             ),
             const SizedBox(height: 16),
             if (customers.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 40),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 40),
                 child: Center(
-                  child: Text('కస్టమర్లు కనుగొనబడలేదు.'),
+                  child: Text(
+                    tr(
+                      _lang,
+                      'ఈ మొబైల్ నంబర్‌తో కస్టమర్లు కనుగొనబడలేదు.',
+                      'No customer found for this mobile number.',
+                    ),
+                  ),
                 ),
               )
             else
@@ -223,7 +361,7 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '${customer.phone} · ${customer.familyMembers.length} కుటుంబ సభ్యులు',
+                            '${customer.phone} · ${customer.familyMembers.length} ${tr(_lang, 'కుటుంబ సభ్యులు', 'family members')}',
                             style: TextStyle(
                               fontSize: 13,
                               color: Colors.grey.shade700,
@@ -257,6 +395,30 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
                                           ),
                                           child: Row(
                                             children: [
+                                              if (g.samplePhotoPathOrUrl !=
+                                                      null &&
+                                                  g.samplePhotoPathOrUrl!
+                                                      .startsWith('http'))
+                                                Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                          right: 10),
+                                                  child: ClipRRect(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            8),
+                                                    child: Image.network(
+                                                      g.samplePhotoPathOrUrl!,
+                                                      width: 48,
+                                                      height: 48,
+                                                      fit: BoxFit.cover,
+                                                      errorBuilder: (_, __,
+                                                              ___) =>
+                                                          const SizedBox
+                                                              .shrink(),
+                                                    ),
+                                                  ),
+                                                ),
                                               Expanded(
                                                 child: Column(
                                                   crossAxisAlignment:
@@ -271,13 +433,25 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
                                                     ),
                                                     const SizedBox(height: 3),
                                                     Text(
-                                                      'ఛాతీ: ${_valOrDash(g.measurements.chest)} · నడుము: ${_valOrDash(g.measurements.waist)} · పొడవు: ${_valOrDash(g.measurements.length)} · చేతి పొడవు: ${_valOrDash(g.measurements.sleeve)}',
+                                                      '${tr(_lang, 'ఛాతీ', 'Chest')}: ${_valOrDash(g.measurements.chest)} · ${tr(_lang, 'నడుము', 'Waist')}: ${_valOrDash(g.measurements.waist)} · ${tr(_lang, 'పొడవు', 'Length')}: ${_valOrDash(g.measurements.length)} · ${tr(_lang, 'చేతి పొడవు', 'Sleeve')}: ${_valOrDash(g.measurements.sleeve)}',
                                                       style: TextStyle(
                                                         fontSize: 12,
                                                         color: Colors
                                                             .grey.shade700,
                                                       ),
                                                     ),
+                                                    if (g.measurements
+                                                        .hasBottomMeasurements) ...[
+                                                      const SizedBox(height: 2),
+                                                      Text(
+                                                        '${tr(_lang, 'హిప్', 'Hip')}: ${_valOrDash(g.measurements.hip)} · ${tr(_lang, 'బాటమ్', 'Bot.Len')}: ${_valOrDash(g.measurements.bottomLength)} · ${tr(_lang, 'తొడ', 'Thigh')}: ${_valOrDash(g.measurements.thigh)} · ${tr(_lang, 'మోకాలు', 'Knee')}: ${_valOrDash(g.measurements.knee)} · ${tr(_lang, 'మోరి', 'Ankle')}: ${_valOrDash(g.measurements.ankle)} · ${tr(_lang, 'ఇన్‌సీమ్', 'Inseam')}: ${_valOrDash(g.measurements.inseam)}',
+                                                        style: const TextStyle(
+                                                          fontSize: 11,
+                                                          color:
+                                                              Color(0xFF0F766E),
+                                                        ),
+                                                      ),
+                                                    ],
                                                     const SizedBox(height: 3),
                                                     Text(
                                                       '₹${g.price.toStringAsFixed(0)}',

@@ -5,18 +5,26 @@ import 'package:intl/intl.dart';
 import '../models/customer_model.dart';
 import '../models/garment_item.dart';
 import '../models/order_model.dart';
+import '../services/app_language.dart';
 import '../services/supabase_service.dart';
-import '../services/gemini_agent_service.dart';
 import '../services/voice_service.dart';
 import '../widgets/voice_text_field.dart';
 
 class _GarmentDraft {
   final String id;
   final TextEditingController modelCtrl;
+  // Upper-body measurements
   final TextEditingController chestCtrl;
   final TextEditingController waistCtrl;
   final TextEditingController lengthCtrl;
   final TextEditingController sleeveCtrl;
+  // Bottom-wear measurements
+  final TextEditingController hipCtrl;
+  final TextEditingController bottomLengthCtrl;
+  final TextEditingController thighCtrl;
+  final TextEditingController kneeCtrl;
+  final TextEditingController ankleCtrl;
+  final TextEditingController inseamCtrl;
   final TextEditingController priceCtrl;
   bool useSampleGarment;
   String? samplePhotoPath;
@@ -29,6 +37,12 @@ class _GarmentDraft {
     String waist = '',
     String length = '',
     String sleeve = '',
+    String hip = '',
+    String bottomLength = '',
+    String thigh = '',
+    String knee = '',
+    String ankle = '',
+    String inseam = '',
     String price = '',
     this.useSampleGarment = false,
     this.samplePhotoPath,
@@ -38,6 +52,12 @@ class _GarmentDraft {
         waistCtrl = TextEditingController(text: waist),
         lengthCtrl = TextEditingController(text: length),
         sleeveCtrl = TextEditingController(text: sleeve),
+        hipCtrl = TextEditingController(text: hip),
+        bottomLengthCtrl = TextEditingController(text: bottomLength),
+        thighCtrl = TextEditingController(text: thigh),
+        kneeCtrl = TextEditingController(text: knee),
+        ankleCtrl = TextEditingController(text: ankle),
+        inseamCtrl = TextEditingController(text: inseam),
         priceCtrl = TextEditingController(text: price);
 
   void dispose() {
@@ -46,22 +66,28 @@ class _GarmentDraft {
     waistCtrl.dispose();
     lengthCtrl.dispose();
     sleeveCtrl.dispose();
+    hipCtrl.dispose();
+    bottomLengthCtrl.dispose();
+    thighCtrl.dispose();
+    kneeCtrl.dispose();
+    ankleCtrl.dispose();
+    inseamCtrl.dispose();
     priceCtrl.dispose();
   }
 }
 
 class OrderFormScreen extends StatefulWidget {
   final SupabaseService supabaseService;
-  final GeminiAgentService geminiService;
   final VoiceService voiceService;
   final VoidCallback onOrderSaved;
+  final AppLanguage lang;
 
   const OrderFormScreen({
     super.key,
     required this.supabaseService,
-    required this.geminiService,
     required this.voiceService,
     required this.onOrderSaved,
+    this.lang = AppLanguage.te,
   });
 
   @override
@@ -80,11 +106,11 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   OrderCategory _category = OrderCategory.newStitching;
   DateTime _deadlineDate = DateTime.now().add(const Duration(days: 3));
   String? _deadlineStatus;
-  bool _deadlineLoading = false;
-  bool _isSmartListening = false;
   bool _isSubmitting = false;
   String? _pendingOrderId;
   final List<_GarmentDraft> _drafts = [_GarmentDraft(id: 'g_1')];
+
+  AppLanguage get _lang => widget.lang;
 
   static const _teluguNumbers = <String, int>{
     'ఒకటి': 1,
@@ -122,17 +148,9 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   double get _paidAmount =>
       (double.tryParse(_paidCtrl.text.trim()) ?? 0).clamp(0.0, double.infinity);
 
-  double get _balanceDue =>
-      (_totalOrderPrice - _paidAmount) > 0 ? (_totalOrderPrice - _paidAmount) : 0.0;
-
-  static const _quickAlterations = [
-    'జిప్ మార్పు',
-    'బిగింపు',
-    'ఫాల్ మరియు పికో',
-    'పొడవు తగ్గించడం',
-  ];
-
-  static const _quickDeadlineChips = ['రేపు', '3 రోజుల్లో', 'వచ్చే వారం'];
+  double get _balanceDue => (_totalOrderPrice - _paidAmount) > 0
+      ? (_totalOrderPrice - _paidAmount)
+      : 0.0;
 
   @override
   void dispose() {
@@ -146,8 +164,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     super.dispose();
   }
 
-  /// Immediately computes a relative Telugu/English deadline locally so the
-  /// calendar date field adjusts automatically as the user types or taps chips.
+  /// Deterministic local deadline parser (NO AI dependency on New Order page).
   DateTime? _parseRelativeDeadlineLocally(String spokenText) {
     final normalized = spokenText
         .toLowerCase()
@@ -205,13 +222,27 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     return DateTime(now.year, now.month, now.day + days);
   }
 
-  void _onDeadlineTextChanged(String value) {
+  void _onDeadlineChanged(String value, {bool speak = false}) {
     final autoDate = _parseRelativeDeadlineLocally(value);
     if (autoDate != null) {
       final formatted = DateFormat('dd/MM/yyyy').format(autoDate);
+      final msg = _lang == AppLanguage.en
+          ? 'Delivery date set to $formatted.'
+          : 'గడువు తేదీ $formattedగా సెట్ చేయబడింది.';
       setState(() {
         _deadlineDate = autoDate;
-        _deadlineStatus = 'గడువు తేదీ $formattedగా సెట్ చేయబడింది.';
+        _deadlineStatus = msg;
+      });
+      if (speak) {
+        widget.voiceService.speakTelugu(msg, lang: _lang);
+      }
+    } else if (speak && value.trim().isNotEmpty) {
+      setState(() {
+        _deadlineStatus = tr(
+          _lang,
+          'తేదీని గుర్తించలేకపోయాము. "రేపు" లేదా "3 రోజుల్లో" అని రాయండి, లేదా క్యాలెండర్‌లో ఎంచుకోండి.',
+          'Could not parse date. Type e.g. "tomorrow" or "3 days", or pick from the calendar.',
+        );
       });
     }
   }
@@ -230,7 +261,9 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       final formatted = DateFormat('dd/MM/yyyy').format(picked);
       setState(() {
         _deadlineDate = picked;
-        _deadlineStatus = 'గడువు తేదీ $formattedగా సెట్ చేయబడింది.';
+        _deadlineStatus = _lang == AppLanguage.en
+            ? 'Delivery date set to $formatted.'
+            : 'గడువు తేదీ $formattedగా సెట్ చేయబడింది.';
       });
     }
   }
@@ -256,148 +289,64 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     }
   }
 
-  Future<void> _parseDeadlineVoice(String spoken) async {
-    if (spoken.trim().isEmpty) return;
-    setState(() {
-      _deadlineLoading = true;
-      _deadlineStatus = null;
-    });
+  Future<void> _pickSamplePhoto(_GarmentDraft draft, ImageSource source) async {
     try {
-      final local = _parseRelativeDeadlineLocally(spoken);
-      if (local != null) {
-        final formatted = DateFormat('dd/MM/yyyy').format(local);
-        final msg = 'గడువు తేదీ $formattedగా సెట్ చేయబడింది.';
-        if (!mounted) return;
-        setState(() {
-          _deadlineDate = local;
-          _deadlineStatus = msg;
-        });
-        await widget.voiceService.speakTelugu(msg);
-        return;
+      final picked = await _picker.pickImage(
+        source: source,
+        imageQuality: 75,
+      );
+      if (picked != null && mounted) {
+        setState(() => draft.samplePhotoPath = picked.path);
       }
-
-      final result = await widget.geminiService.parseSpokenDeadline(spoken);
-      if (!mounted) return;
-      setState(() {
-        _deadlineDate = result.deadlineDate;
-        _deadlineStatus = result.teluguConfirmation;
-      });
-      await widget.voiceService.speakTelugu(result.teluguConfirmation);
     } catch (error) {
-      if (!mounted) return;
-      final message = error is FormatException
-          ? error.message
-          : 'గడువు తేదీని గుర్తించలేకపోయాము. మళ్లీ ప్రయత్నించండి.';
-      setState(() => _deadlineStatus = message);
-    } finally {
-      if (mounted) setState(() => _deadlineLoading = false);
-    }
-  }
-
-  Future<void> _smartVoiceAddGarment() async {
-    setState(() => _isSmartListening = true);
-    String captured = '';
-    var processed = false;
-    await widget.voiceService.startListening(
-      onResult: (words) => captured = words,
-      onDone: () async {
-        if (processed) return;
-        processed = true;
-        if (!mounted) return;
-        setState(() => _isSmartListening = false);
-        if (captured.trim().isEmpty) return;
-        ParsedGarmentsResult parsed;
-        try {
-          parsed = await widget.geminiService.parseVoiceGarments(
-            captured,
-            defaultCategory: _category == OrderCategory.alteration
-                ? 'alteration'
-                : 'new_stitching',
-          );
-        } catch (error) {
-          debugPrint('Unable to parse spoken garment details: $error');
-          if (!mounted) return;
-          final spokenDetails = captured.trim();
-          setState(() {
-            final emptyDraftIndex = _drafts.indexWhere((draft) =>
-                draft.modelCtrl.text.trim().isEmpty &&
-                draft.priceCtrl.text.trim().isEmpty &&
-                draft.chestCtrl.text.trim().isEmpty &&
-                draft.waistCtrl.text.trim().isEmpty &&
-                draft.lengthCtrl.text.trim().isEmpty &&
-                draft.sleeveCtrl.text.trim().isEmpty);
-            if (emptyDraftIndex >= 0) {
-              _drafts[emptyDraftIndex].modelCtrl.text = spokenDetails;
-            } else {
-              _drafts.add(_GarmentDraft(
-                id: 'g_${DateTime.now().millisecondsSinceEpoch}_fallback',
-                model: spokenDetails,
-              ));
-            }
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'కృత్రిమ మేధ సేవ అందుబాటులో లేదు. చెప్పిన మాటలను బట్ట పేరుగా చేర్చాం; ధర, కొలతలను సరిచూడండి.',
+      debugPrint('Unable to pick sample photo: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr(
+                _lang,
+                'ఫోటోను తీసుకోలేకపోయాము. కెమెరా/గ్యాలరీ అనుమతి తనిఖీ చేయండి.',
+                'Could not capture photo. Check camera/gallery permissions.',
               ),
             ),
-          );
-          return;
-        }
-        if (!mounted) return;
-        setState(() {
-          for (final g in parsed.garments) {
-            _drafts.add(_GarmentDraft(
-              id: g.id,
-              model: g.garmentTypeAndModel,
-              chest: g.measurements.chest,
-              waist: g.measurements.waist,
-              length: g.measurements.length,
-              sleeve: g.measurements.sleeve,
-              price: g.price > 0 ? g.price.toStringAsFixed(0) : '',
-              useSampleGarment: g.useSampleGarment,
-              alterationType: g.alterationType,
-            ));
-          }
-        });
-        try {
-          await widget.voiceService.speakTelugu(parsed.teluguReply);
-        } catch (error) {
-          debugPrint('Unable to speak garment confirmation: $error');
-        }
-      },
-    );
-  }
-
-  Future<void> _pickSamplePhoto(_GarmentDraft draft) async {
-    final picked = await _picker.pickImage(
-      source: ImageSource.camera,
-      imageQuality: 75,
-    );
-    if (picked != null && mounted) {
-      setState(() => draft.samplePhotoPath = picked.path);
+          ),
+        );
+      }
     }
   }
 
   Future<void> _submitOrder() async {
     if (_isSubmitting) return;
     final digits = _phoneCtrl.text.replaceAll(RegExp(r'\D'), '');
-    final phone = digits.length > 10
-        ? digits.substring(digits.length - 10)
-        : digits;
+    final phone =
+        digits.length > 10 ? digits.substring(digits.length - 10) : digits;
     final name = _nameCtrl.text.trim();
     if (phone.length < 10 || name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('దయచేసి 10 అంకెల ఫోన్ నంబర్ మరియు పేరు ఇవ్వండి'),
+        SnackBar(
+          content: Text(
+            tr(
+              _lang,
+              'దయచేసి 10 అంకెల ఫోన్ నంబర్ మరియు పేరు ఇవ్వండి',
+              'Please enter a 10-digit mobile number and name.',
+            ),
+          ),
         ),
       );
       return;
     }
     if (_drafts.any((draft) => draft.modelCtrl.text.trim().isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('ప్రతి బట్టకు రకం లేదా పేరు నమోదు చేయండి.')),
+        SnackBar(
+          content: Text(
+            tr(
+              _lang,
+              'ప్రతి బట్టకు రకం లేదా పేరు నమోదు చేయండి.',
+              'Please enter a type or name for every garment.',
+            ),
+          ),
+        ),
       );
       return;
     }
@@ -410,15 +359,13 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       for (var i = 0; i < _drafts.length; i++) {
         final d = _drafts[i];
         String? photoUrl = d.samplePhotoPath;
-        if (photoUrl != null) {
+        if (photoUrl != null && !photoUrl.startsWith('http')) {
           photoUrl =
               await widget.supabaseService.uploadSamplePhoto(photoUrl, orderId);
         }
         garments.add(GarmentItem(
           id: d.id,
-          garmentTypeAndModel: d.modelCtrl.text.trim().isEmpty
-              ? 'బట్ట సంఖ్య ${i + 1}'
-              : d.modelCtrl.text.trim(),
+          garmentTypeAndModel: d.modelCtrl.text.trim(),
           useSampleGarment: d.useSampleGarment,
           samplePhotoPathOrUrl: photoUrl,
           measurements: GarmentMeasurements(
@@ -426,6 +373,12 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
             waist: d.waistCtrl.text.trim(),
             length: d.lengthCtrl.text.trim(),
             sleeve: d.sleeveCtrl.text.trim(),
+            hip: d.hipCtrl.text.trim(),
+            bottomLength: d.bottomLengthCtrl.text.trim(),
+            thigh: d.thighCtrl.text.trim(),
+            knee: d.kneeCtrl.text.trim(),
+            ankle: d.ankleCtrl.text.trim(),
+            inseam: d.inseamCtrl.text.trim(),
           ),
           price: double.tryParse(d.priceCtrl.text.trim()) ?? 0,
           alterationType: d.alterationType,
@@ -445,16 +398,38 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
         paidAmount: _paidAmount,
       );
 
-      await widget.supabaseService.saveOrder(order);
+      await widget.supabaseService.saveOrder(
+        order,
+        relationLabel: tr(_lang, 'కుటుంబ సభ్యుడు', 'Family Member'),
+      );
       _pendingOrderId = null;
-      await widget.voiceService
-          .speakTelugu('$name గారి ఆర్డర్ సేవ్ చేయబడింది.');
+      await widget.voiceService.speakTelugu(
+        _lang == AppLanguage.en
+            ? 'Order saved for $name.'
+            : '$name గారి ఆర్డర్ సేవ్ చేయబడింది.',
+        lang: _lang,
+      );
       widget.onOrderSaved();
     } catch (error) {
       debugPrint('Unable to save order: $error');
+      final lower = error.toString().toLowerCase();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('ఆర్డర్‌ను భద్రపరచలేకపోయాము.')),
+          SnackBar(
+            content: Text(
+              lower.contains('bucket')
+                  ? tr(
+                      _lang,
+                      'Supabase లో "sample-photos" స్టోరేజ్ బకెట్ లేదు. దయచేసి Storage SQL అమలు చేయండి.',
+                      'Supabase Storage bucket "sample-photos" is missing. Please run the Storage SQL migration.',
+                    )
+                  : tr(
+                      _lang,
+                      'ఆర్డర్‌ను భద్రపరచలేకపోయాము. మళ్లీ ప్రయత్నించండి.',
+                      'Could not save order. Please try again.',
+                    ),
+            ),
+          ),
         );
       }
     } finally {
@@ -465,30 +440,37 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   @override
   Widget build(BuildContext context) {
     final formattedDeadline = DateFormat('dd/MM/yyyy').format(_deadlineDate);
+    final quickAlterations = _lang == AppLanguage.en
+        ? ['Zip Change', 'Tightening', 'Fall & Pico', 'Length Hemming']
+        : ['జిప్ మార్పు', 'బిగింపు', 'ఫాల్ మరియు పికో', 'పొడవు తగ్గించడం'];
+    final quickDeadlineChips = _lang == AppLanguage.en
+        ? ['tomorrow', '3 days', 'next week']
+        : ['రేపు', '3 రోజుల్లో', 'వచ్చే వారం'];
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
       children: [
-        const Text(
-          '1. కస్టమర్ వివరాలు',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+        Text(
+          tr(_lang, '1. కస్టమర్ వివరాలు', '1. Customer Details'),
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 12),
         VoiceTextField(
           controller: _phoneCtrl,
           teluguLabel: 'మొబైల్ నంబర్',
-          englishLabel: 'Mobile Number',
+          englishLabel: 'Mobile Number (10 digits)',
           hintText: '9848012345',
           keyboardType: TextInputType.phone,
           voiceService: widget.voiceService,
+          lang: _lang,
           onChanged: _onPhoneChanged,
           onVoiceCompleted: _onPhoneChanged,
         ),
         if (_matchedCustomer != null) ...[
           const SizedBox(height: 12),
-          const Text(
-            'కుటుంబ సభ్యులు',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          Text(
+            tr(_lang, 'కుటుంబ సభ్యులు', 'Family Members'),
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
           Wrap(
@@ -507,7 +489,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                 );
               }),
               ActionChip(
-                label: const Text('+ కొత్త వ్యక్తి'),
+                label: Text(tr(_lang, '+ కొత్త వ్యక్తి', '+ New Person')),
                 onPressed: () => setState(() {
                   _selectedMemberId = null;
                   _nameCtrl.clear();
@@ -521,14 +503,15 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
           controller: _nameCtrl,
           teluguLabel: 'కస్టమర్ పేరు',
           englishLabel: 'Customer Name',
-          hintText: 'ఉదా: లక్ష్మి',
+          hintText: tr(_lang, 'ఉదా: లక్ష్మి', 'e.g. Lakshmi'),
           voiceService: widget.voiceService,
+          lang: _lang,
         ),
         const SizedBox(height: 16),
 
-        const Text(
-          'పని రకం',
-          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+        Text(
+          tr(_lang, 'పని రకం', 'Order Type'),
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 8),
         Row(
@@ -547,7 +530,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                         ? Colors.white
                         : Colors.black87,
                   ),
-                  child: const Text('కొత్త కుట్టు'),
+                  child: Text(tr(_lang, 'కొత్త కుట్టు', 'New Stitching')),
                 ),
               ),
             ),
@@ -566,7 +549,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                         ? Colors.white
                         : Colors.black87,
                   ),
-                  child: const Text('మార్పులు'),
+                  child: Text(tr(_lang, 'మార్పులు', 'Alteration')),
                 ),
               ),
             ),
@@ -577,7 +560,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            children: _quickAlterations
+            children: quickAlterations
                 .map((alt) => ActionChip(
                       label: Text(alt),
                       onPressed: () => setState(() {
@@ -590,55 +573,36 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
         ],
         const SizedBox(height: 16),
 
-        // Spoken deadline + automatic live calendar picker (matches Web!)
+        // Deterministic local deadline parser + live calendar (NO AI!)
         VoiceTextField(
           controller: _deadlineCtrl,
-          teluguLabel: 'ఇవ్వాల్సిన తేదీ ఎప్పుడు? మాటతో చెప్పండి',
-          englishLabel: 'Speak "3 రోజుల్లో"',
-          hintText: 'ఉదా: 3 రోజుల్లో',
+          teluguLabel: 'ఇవ్వాల్సిన తేదీ (ఉదా: 3 రోజుల్లో)',
+          englishLabel: 'Delivery In (e.g. 3 days)',
+          hintText: tr(_lang, 'ఉదా: 3 రోజుల్లో', 'e.g. 3 days'),
           voiceService: widget.voiceService,
-          onChanged: _onDeadlineTextChanged,
-          onVoiceCompleted: _parseDeadlineVoice,
+          lang: _lang,
+          onChanged: (v) => _onDeadlineChanged(v, speak: false),
+          onVoiceCompleted: (v) => _onDeadlineChanged(v, speak: true),
         ),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
           runSpacing: 8,
-          children: _quickDeadlineChips
+          children: quickDeadlineChips
               .map((chip) => ActionChip(
                     label: Text(chip),
                     onPressed: () {
                       _deadlineCtrl.text = chip;
-                      _onDeadlineTextChanged(chip);
+                      _onDeadlineChanged(chip, speak: false);
                     },
                   ))
               .toList(),
         ),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 44,
-          child: FilledButton(
-            onPressed: _deadlineLoading
-                ? null
-                : () => _parseDeadlineVoice(_deadlineCtrl.text),
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF141824),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-            child: Text(
-              _deadlineLoading ? 'గుర్తిస్తున్నాము...' : 'చెప్పిన తేదీని గుర్తించు',
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-        ),
         const SizedBox(height: 12),
 
-        // Exact Calendar Date Field (auto-updates from spoken deadline!)
-        const Text(
-          'ఖచ్చితమైన గడువు తేదీ',
-          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+        Text(
+          tr(_lang, 'ఖచ్చితమైన గడువు తేదీ', 'Exact Delivery Date'),
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 6),
         InkWell(
@@ -695,9 +659,9 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
-              '2. బట్టల వివరాలు',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+            Text(
+              tr(_lang, '2. బట్టల వివరాలు', '2. Garment Details'),
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
             ),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -707,7 +671,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                 border: Border.all(color: const Color(0xFFA7F3D0)),
               ),
               child: Text(
-                'మొత్తం ధర: ₹${_totalOrderPrice.toStringAsFixed(0)}',
+                '${tr(_lang, 'మొత్తం ధర', 'Total')}: ₹${_totalOrderPrice.toStringAsFixed(0)}',
                 style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
@@ -719,7 +683,6 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
         ),
         const SizedBox(height: 12),
 
-        // Dynamic Isolated Garment Cards
         ..._drafts.asMap().entries.map((entry) {
           final idx = entry.key;
           final d = entry.value;
@@ -740,7 +703,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'బట్ట సంఖ్య ${idx + 1}',
+                        tr(_lang, 'బట్ట సంఖ్య ${idx + 1}', 'Garment #${idx + 1}'),
                         style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w700,
@@ -761,29 +724,52 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                   VoiceTextField(
                     controller: d.modelCtrl,
                     teluguLabel: 'బట్ట రకం & మోడల్',
-                    englishLabel: 'Garment & Design',
-                    hintText: '1. బ్లౌజ్ పూర్తి చేతులతో',
+                    englishLabel: 'Garment Type & Model',
+                    hintText: tr(
+                      _lang,
+                      '1. బ్లౌజ్ / డ్రెస్ / ప్యాంట్',
+                      '1. Blouse / Dress / Pant',
+                    ),
                     voiceService: widget.voiceService,
+                    lang: _lang,
                   ),
                   const SizedBox(height: 14),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text(
-                      'పాత బట్ట ఇచ్చారు',
-                      style: TextStyle(fontWeight: FontWeight.w600),
+                    title: Text(
+                      tr(_lang, 'పాత బట్ట ఇచ్చారు', 'Sample Garment Given'),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     value: d.useSampleGarment,
                     onChanged: (v) => setState(() => d.useSampleGarment = v),
                   ),
                   if (d.useSampleGarment) ...[
-                    SizedBox(
-                      width: double.infinity,
-                      height: 50,
-                      child: OutlinedButton.icon(
-                        onPressed: () => _pickSamplePhoto(d),
-                        icon: const Icon(Icons.camera_alt_rounded),
-                        label: const Text('నమూనా బట్ట ఫోటో తీయండి'),
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: 48,
+                            child: OutlinedButton.icon(
+                              onPressed: () =>
+                                  _pickSamplePhoto(d, ImageSource.camera),
+                              icon: const Icon(Icons.camera_alt_rounded),
+                              label: Text(tr(_lang, 'కెమెరా', 'Camera')),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: SizedBox(
+                            height: 48,
+                            child: OutlinedButton.icon(
+                              onPressed: () =>
+                                  _pickSamplePhoto(d, ImageSource.gallery),
+                              icon: const Icon(Icons.photo_library_rounded),
+                              label: Text(tr(_lang, 'గ్యాలరీ', 'Gallery')),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     if (d.samplePhotoPath != null)
                       Padding(
@@ -799,6 +785,19 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                         ),
                       ),
                   ] else ...[
+                    Text(
+                      tr(
+                        _lang,
+                        'పై బట్ట కొలతలు (టాప్ / బ్లౌజ్)',
+                        'Upper Measurements (Top / Blouse)',
+                      ),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF1E3A8A),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
                     Row(
                       children: [
                         Expanded(
@@ -808,6 +807,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                             englishLabel: 'Chest',
                             keyboardType: TextInputType.number,
                             voiceService: widget.voiceService,
+                            lang: _lang,
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -818,6 +818,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                             englishLabel: 'Waist',
                             keyboardType: TextInputType.number,
                             voiceService: widget.voiceService,
+                            lang: _lang,
                           ),
                         ),
                       ],
@@ -832,6 +833,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                             englishLabel: 'Length',
                             keyboardType: TextInputType.number,
                             voiceService: widget.voiceService,
+                            lang: _lang,
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -842,6 +844,98 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                             englishLabel: 'Sleeve',
                             keyboardType: TextInputType.number,
                             voiceService: widget.voiceService,
+                            lang: _lang,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const Divider(height: 28),
+                    Text(
+                      tr(
+                        _lang,
+                        'బాటమ్ కొలతలు (ప్యాంట్ / సల్వార్ / లెహెంగా)',
+                        'Bottom Measurements (Pant / Salwar / Lehenga)',
+                      ),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF0F766E),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: VoiceTextField(
+                            controller: d.hipCtrl,
+                            teluguLabel: 'హిప్',
+                            englishLabel: 'Hip',
+                            keyboardType: TextInputType.number,
+                            voiceService: widget.voiceService,
+                            lang: _lang,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: VoiceTextField(
+                            controller: d.bottomLengthCtrl,
+                            teluguLabel: 'బాటమ్ పొడవు',
+                            englishLabel: 'Bottom Length',
+                            keyboardType: TextInputType.number,
+                            voiceService: widget.voiceService,
+                            lang: _lang,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: VoiceTextField(
+                            controller: d.thighCtrl,
+                            teluguLabel: 'తొడ',
+                            englishLabel: 'Thigh',
+                            keyboardType: TextInputType.number,
+                            voiceService: widget.voiceService,
+                            lang: _lang,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: VoiceTextField(
+                            controller: d.kneeCtrl,
+                            teluguLabel: 'మోకాలు',
+                            englishLabel: 'Knee',
+                            keyboardType: TextInputType.number,
+                            voiceService: widget.voiceService,
+                            lang: _lang,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: VoiceTextField(
+                            controller: d.ankleCtrl,
+                            teluguLabel: 'అంకుల్ / మోరి',
+                            englishLabel: 'Ankle / Opening',
+                            keyboardType: TextInputType.number,
+                            voiceService: widget.voiceService,
+                            lang: _lang,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: VoiceTextField(
+                            controller: d.inseamCtrl,
+                            teluguLabel: 'ఇన్‌సీమ్ / క్రాచ్',
+                            englishLabel: 'Inseam / Crotch',
+                            keyboardType: TextInputType.number,
+                            voiceService: widget.voiceService,
+                            lang: _lang,
                           ),
                         ),
                       ],
@@ -851,9 +945,10 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                   VoiceTextField(
                     controller: d.priceCtrl,
                     teluguLabel: 'కుట్టు ధర (₹)',
-                    englishLabel: 'Price',
+                    englishLabel: 'Stitching Price (₹)',
                     keyboardType: TextInputType.number,
                     voiceService: widget.voiceService,
+                    lang: _lang,
                     onChanged: (_) => setState(() {}),
                   ),
                 ],
@@ -862,53 +957,33 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
           );
         }),
 
-        // Add Garment Buttons (fixed double plus icon!)
-        Row(
-          children: [
-            Expanded(
-              child: SizedBox(
-                height: 52,
-                child: OutlinedButton.icon(
-                  onPressed: () => setState(() => _drafts.add(
-                        _GarmentDraft(
-                          id: 'g_${DateTime.now().millisecondsSinceEpoch}',
-                        ),
-                      )),
-                  icon: const Icon(Icons.add_rounded),
-                  label: const Text('మరో బట్ట జోడించు'),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: SizedBox(
-                height: 52,
-                child: FilledButton.icon(
-                  onPressed: _isSmartListening ? null : _smartVoiceAddGarment,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF0F766E),
+        // Single clean full-width button (AI button removed per request!)
+        SizedBox(
+          width: double.infinity,
+          height: 52,
+          child: OutlinedButton.icon(
+            onPressed: () => setState(() => _drafts.add(
+                  _GarmentDraft(
+                    id: 'g_${DateTime.now().millisecondsSinceEpoch}',
                   ),
-                  icon: Icon(_isSmartListening
-                      ? Icons.hearing_rounded
-                      : Icons.auto_awesome_rounded),
-                  label: Text(
-                    _isSmartListening ? 'వినబడుతోంది...' : 'మాటతో జోడించు',
-                  ),
-                ),
-              ),
+                )),
+            icon: const Icon(Icons.add_rounded),
+            label: Text(
+              tr(_lang, 'మరో బట్ట జోడించు', 'Add Another Garment'),
+              style: const TextStyle(fontWeight: FontWeight.w700),
             ),
-          ],
+          ),
         ),
         const SizedBox(height: 20),
 
-        // Advance Paid + Total & Balance Card (matches Web!)
         VoiceTextField(
           controller: _paidCtrl,
           teluguLabel: 'ముందస్తు చెల్లింపు (₹)',
-          englishLabel: 'Advance Paid',
+          englishLabel: 'Advance Paid (₹)',
           hintText: '0',
           keyboardType: TextInputType.number,
           voiceService: widget.voiceService,
+          lang: _lang,
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 14),
@@ -930,7 +1005,11 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'మొత్తం బిల్లు · ${_drafts.length} బట్టలు',
+                      tr(
+                        _lang,
+                        'మొత్తం బిల్లు · ${_drafts.length} బట్టలు',
+                        'Total Bill · ${_drafts.length} items',
+                      ),
                       style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
@@ -949,9 +1028,9 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    const Text(
-                      'బాకీ',
-                      style: TextStyle(
+                    Text(
+                      tr(_lang, 'బాకీ', 'Balance'),
+                      style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: Color(0xFFD97706),
@@ -985,7 +1064,9 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
             ),
             icon: const Icon(Icons.save_rounded),
             label: Text(
-              _isSubmitting ? 'భద్రపరుస్తున్నాము...' : 'ఆర్డర్ భద్రపరచండి',
+              _isSubmitting
+                  ? tr(_lang, 'భద్రపరుస్తున్నాము...', 'Saving...')
+                  : tr(_lang, 'ఆర్డర్ భద్రపరచండి', 'Save Order'),
               style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
             ),
           ),

@@ -3,6 +3,13 @@ export interface GarmentMeasurements {
   waist: string;
   length: string;
   sleeve: string;
+  // Bottom-wear measurements (optional for backwards compatibility)
+  hip?: string;
+  bottomLength?: string;
+  thigh?: string;
+  knee?: string;
+  ankle?: string;
+  inseam?: string;
 }
 
 export interface GarmentItem {

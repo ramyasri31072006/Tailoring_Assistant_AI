@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Mic, Square } from 'lucide-react';
 import { startTeluguVoiceRecognition } from '../services/voiceService';
+import type { AppLanguage } from '../i18n/translations';
 
 interface VoiceTextFieldProps {
   value: string;
@@ -14,6 +15,7 @@ interface VoiceTextFieldProps {
   mono?: boolean;
   quickVoiceExamples?: string[];
   disabled?: boolean;
+  lang?: AppLanguage;
 }
 
 export const VoiceTextField: React.FC<VoiceTextFieldProps> = ({
@@ -28,7 +30,9 @@ export const VoiceTextField: React.FC<VoiceTextFieldProps> = ({
   mono = false,
   quickVoiceExamples,
   disabled = false,
+  lang = 'te',
 }) => {
+  const displayLabel = lang === 'en' ? englishLabel : teluguLabel;
   const [isListening, setIsListening] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
   const stopRef = useRef<(() => void) | null>(null);
@@ -53,6 +57,7 @@ export const VoiceTextField: React.FC<VoiceTextFieldProps> = ({
     };
 
     stopRef.current = startTeluguVoiceRecognition({
+      lang,
       onTranscript: (text, isFinal) => {
         captured = text;
         onChange(text);
@@ -63,7 +68,11 @@ export const VoiceTextField: React.FC<VoiceTextFieldProps> = ({
       },
       onError: (msg) => {
         console.error('Voice recognition error:', msg);
-        setMicError('మాటలను గుర్తించలేకపోయాము. మళ్లీ ప్రయత్నించండి.');
+        setMicError(
+          lang === 'en'
+            ? 'Could not recognize speech. Please try again.'
+            : 'మాటలను గుర్తించలేకపోయాము. మళ్లీ ప్రయత్నించండి.'
+        );
         setIsListening(false);
       },
       onEnd: () => {
@@ -79,7 +88,7 @@ export const VoiceTextField: React.FC<VoiceTextFieldProps> = ({
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <label className="font-telugu text-[15px] font-bold text-[#141824]">
-          {teluguLabel}
+          {displayLabel}
         </label>
       </div>
 
@@ -92,7 +101,9 @@ export const VoiceTextField: React.FC<VoiceTextFieldProps> = ({
           onChange={(e) => onChange(e.target.value)}
           placeholder={
             isListening
-              ? 'వినబడుతోంది... మాట్లాడండి'
+              ? lang === 'en'
+                ? 'Listening... speak now'
+                : 'వినబడుతోంది... మాట్లాడండి'
               : placeholder
           }
           className={`min-h-[52px] w-full flex-1 rounded-xl border px-3.5 py-2.5 text-base font-semibold text-[#141824] placeholder:font-normal placeholder:text-slate-400 focus:border-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-700/20 transition-colors ${

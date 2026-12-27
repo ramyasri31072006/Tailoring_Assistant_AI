@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:speech_to_text/speech_to_text.dart';
+import 'app_language.dart';
 
 class VoiceService {
   final SpeechToText _stt = SpeechToText();
@@ -9,16 +10,19 @@ class VoiceService {
   bool _sttInitialized = false;
   bool isListening = false;
 
-  Future<void> initTts() async {
-    await _tts.setLanguage('te-IN');
-    await _tts.setSpeechRate(0.46); // Slightly slower for clear Telugu comprehension
+  Future<void> initTts({AppLanguage lang = AppLanguage.te}) async {
+    await _tts.setLanguage(lang == AppLanguage.en ? 'en-IN' : 'te-IN');
+    await _tts.setSpeechRate(lang == AppLanguage.en ? 0.5 : 0.46);
     await _tts.setVolume(1.0);
     await _tts.setPitch(1.0);
   }
 
-  Future<void> speakTelugu(String text) async {
+  Future<void> speakTelugu(
+    String text, {
+    AppLanguage lang = AppLanguage.te,
+  }) async {
     if (text.trim().isEmpty) return;
-    await initTts();
+    await initTts(lang: lang);
     await _tts.stop();
     await _tts.speak(text);
   }
@@ -39,6 +43,7 @@ class VoiceService {
   Future<void> startListening({
     required ValueChanged<String> onResult,
     VoidCallback? onDone,
+    AppLanguage lang = AppLanguage.te,
   }) async {
     final ready = await ensureSttReady();
     if (!ready) {
@@ -50,7 +55,7 @@ class VoiceService {
     }
     isListening = true;
     await _stt.listen(
-      localeId: 'te_IN',
+      localeId: lang == AppLanguage.en ? 'en_IN' : 'te_IN',
       listenMode: ListenMode.dictation,
       partialResults: true,
       onResult: (result) {

@@ -141,6 +141,42 @@ export async function saveOrder(
   throwIfError(error);
 }
 
+export const SAMPLE_PHOTOS_BUCKET = 'sample-photos';
+
+export async function uploadSamplePhoto(
+  client: SupabaseClient,
+  ownerId: string,
+  orderId: string,
+  file: File
+): Promise<string> {
+  const safeOrder = orderId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) || 'order';
+  const extFromName = file.name.split('.').pop()?.toLowerCase() ?? '';
+  const ext = ['jpg', 'jpeg', 'png', 'webp'].includes(extFromName)
+    ? extFromName === 'jpeg'
+      ? 'jpg'
+      : extFromName
+    : file.type === 'image/png'
+      ? 'png'
+      : file.type === 'image/webp'
+        ? 'webp'
+        : 'jpg';
+  const storagePath = `${ownerId}/${safeOrder}/${Date.now()}.${ext}`;
+
+  const { error } = await client.storage
+    .from(SAMPLE_PHOTOS_BUCKET)
+    .upload(storagePath, file, {
+      contentType: file.type || 'image/jpeg',
+      upsert: true,
+    });
+  if (error) {
+    throw new Error(error.message);
+  }
+  const { data } = client.storage
+    .from(SAMPLE_PHOTOS_BUCKET)
+    .getPublicUrl(storagePath);
+  return data.publicUrl;
+}
+
 export async function saveCustomer(
   client: SupabaseClient,
   ownerId: string,

@@ -139,21 +139,52 @@ class SupabaseService extends ChangeNotifier {
     return null;
   }
 
+  /// Searches customers STRICTLY by mobile number digits only.
   List<CustomerModel> searchCustomers(String query) {
-    final q = query.trim().toLowerCase();
-    if (q.isEmpty) return customers;
-    return _customers.where((customer) {
-      return customer.phone.contains(q) ||
-          customer.primaryContactName.toLowerCase().contains(q) ||
-          customer.familyMembers.any((member) => member.name.toLowerCase().contains(q));
-    }).toList();
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return customers;
+    var digits = trimmed.replaceAll(RegExp(r'\D'), '');
+    if (digits.startsWith('0091') && digits.length > 10) {
+      digits = digits.substring(4);
+    } else if (digits.startsWith('91') && digits.length > 10) {
+      digits = digits.substring(2);
+    }
+    if (digits.isEmpty) return const [];
+    return _customers.where((customer) => customer.phone.contains(digits)).toList();
   }
 
+  static const String samplePhotosBucket = 'sample-photos';
+
+  /// Uploads sample garment photo bytes directly to Supabase Storage so images
+  /// persist across devices and display in both Flutter and Web apps.
   Future<String?> uploadSamplePhoto(String localFilePath, String orderId) async {
-    if (!File(localFilePath).existsSync()) {
+    final file = File(localFilePath);
+    if (!file.existsSync()) {
       throw FileSystemException('Sample photo file does not exist', localFilePath);
     }
-    return localFilePath;
+    final bytes = await file.readAsBytes();
+    final safeOrder =
+        orderId.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    final lower = localFilePath.toLowerCase();
+    final ext = lower.endsWith('.png')
+        ? 'png'
+        : lower.endsWith('.webp')
+            ? 'webp'
+            : 'jpg';
+    final contentType = ext == 'png'
+        ? 'image/png'
+        : ext == 'webp'
+            ? 'image/webp'
+            : 'image/jpeg';
+    final storagePath =
+        '$ownerId/$safeOrder/${DateTime.now().millisecondsSinceEpoch}.$ext';
+
+    await client.storage.from(samplePhotosBucket).uploadBinary(
+          storagePath,
+          bytes,
+          fileOptions: FileOptions(contentType: contentType, upsert: true),
+        );
+    return client.storage.from(samplePhotosBucket).getPublicUrl(storagePath);
   }
 
   Future<void> saveOrder(

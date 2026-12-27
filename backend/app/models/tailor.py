@@ -16,10 +16,18 @@ OrderStatus = Literal["pending", "completed"]
 
 
 class GarmentMeasurements(BaseModel):
+    # Upper-body measurements
     chest: str = ""
     waist: str = ""
     length: str = ""
     sleeve: str = ""
+    # Bottom-wear measurements (optional for backwards compatibility)
+    hip: str = ""
+    bottomLength: str = ""
+    thigh: str = ""
+    knee: str = ""
+    ankle: str = ""
+    inseam: str = ""
 
 
 class GarmentItem(BaseModel):
